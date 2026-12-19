@@ -4,6 +4,7 @@ import { store, ageOf, trend } from '../store.js';
 import { h, prov, toast, modal, emergencyBanner, AI_NOTICE } from '../ui.js';
 import { answer, detectEmergency, cite, ABSTAIN } from '../engine.js';
 import { KB } from '../kb.js';
+import { askBackend } from '../api.js';
 
 // ---------- Fixed UI strings (only these are translated in the demo) ----------
 const T = {
@@ -388,6 +389,18 @@ export default function render(root, ctx) {
       paintThread();
       const sp = replies.find((r) => r.speak);
       if (sp && (state.companionVoice || sp.emergency)) speak(sp);
+      // Optional: Claude explanation from the backend, grounded in the same retrieved evidence.
+      const main = replies[0];
+      if (text && main && !main.emergency?.length && !main.abstain) {
+        askBackend(text, pet, state.language).then((res) => {
+          if (!alive || !res || res.mode !== 'claude' || !res.text) return;
+          pet.chats.push({
+            role: 'ai', at: new Date().toISOString(), lang: state.language, speak: res.text, speakLang: state.language,
+            sections: [{ kind: 'ai', title: `Claude explanation — grounded only in the ${res.sources?.length || 0} cited source(s) above`, items: [{ text: res.text }] }],
+          });
+          pet.chats = pet.chats.slice(-100); store.save(); paintThread();
+        });
+      }
     }, urgent ? 150 : 650 + Math.random() * 400);
   }
 

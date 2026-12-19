@@ -1,0 +1,20 @@
+{
+  "name": "petos-api",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "PetOS evidence-grounded AI backend",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "cors": "^2.8.6",
+    "express": "^5.3.0"
+  }
+}

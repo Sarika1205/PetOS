@@ -26,7 +26,7 @@ export function detectEmergency(text) {
 const tok = (s) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length > 2);
 
 // Whole-word / stem match only (min 4 chars for prefix matches) — avoids spurious hits like "eat" in "turmeric".
-const match = (t, w) => w === t || (t.length >= 4 && w.startsWith(t)) || (w.length >= 4 && t.startsWith(w) && t.length - w.length <= 3);
+const match = (t, w) => w === t || (w.startsWith(t) && (t.length >= 4 || w.length - t.length <= 3)) || (w.length >= 4 && t.startsWith(w) && t.length - w.length <= 3);
 
 export function retrieve(query, species, k = 3) {
   const q = new Set(tok(query));

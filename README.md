@@ -49,3 +49,33 @@ Open http://localhost:8080. Voice features need Chrome or Edge and a secure cont
 - **Media analysis is a transparent on-device heuristic demo.** The UI says so. Production would plug validated vision and audio models and an LLM in behind the `engine.js` interface, limited to the retrieved evidence.
 
 > PetOS is an AI assistant, not a licensed veterinarian. In an emergency, contact a veterinarian immediately.
+
+## Deployment
+
+| Part | Host | Config |
+|---|---|---|
+| Frontend (static) | **Vercel**: https://petos-amber.vercel.app | `vercel.json`, `.vercelignore` |
+| Backend API | **Render**: `petos-api` web service | `render.yaml` (Blueprint) |
+
+**Backend** ([backend/server.js](backend/server.js)): Node + Express.
+- `GET /api/health`
+- `GET /api/kb`
+- `POST /api/ask`
+
+It reuses the same evidence engine as the frontend.
+- **Emergencies and abstentions** never reach the model; the fixed safe reply is returned.
+- **Claude** (`claude-opus-5-5`) is called only when verified evidence exists, and is instructed to use **only** that evidence, in English, Tamil or Hindi.
+- **Without `ANTHROPIC_API_KEY`** the API still runs in local evidence mode.
+
+**Deploy the backend on Render:**
+1. In Render, choose **New → Blueprint** and select this repo. It reads `render.yaml`.
+2. Set `ANTHROPIC_API_KEY` in the service's environment variables.
+3. If your service URL differs from `https://petos-api.onrender.com`, open the site and run this in the browser console:
+   `localStorage.setItem('petos.api', 'https://<your-service>.onrender.com')`
+
+**Run the backend locally:**
+
+```bash
+cd backend && npm install
+ANTHROPIC_API_KEY=... npm start   # http://localhost:8787
+```
