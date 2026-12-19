@@ -1,0 +1,12 @@
+# PetOS training pipeline (free Colab T4 / Kaggle GPU). Python 3.10+.
+requests>=2.31
+datasets>=2.19
+transformers>=4.44
+peft>=0.12
+trl>=0.10
+accelerate>=0.33
+bitsandbytes>=0.43
+torch>=2.2
+# Optional, faster QLoRA on a single GPU (Colab: pip install unsloth)
+# unsloth
+# Export (see export.md): mlc-llm nightly wheels from https://mlc.ai/package/  |  llama.cpp for GGUF

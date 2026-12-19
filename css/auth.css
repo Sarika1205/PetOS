@@ -1,0 +1,75 @@
+/* PetOS — auth (full-screen split) */
+.m-auth { min-height: 100vh; }
+.m-auth .auth-split { display: grid; grid-template-columns: minmax(340px, 1.05fr) minmax(360px, 1fr); min-height: 100vh; }
+.m-auth .auth-brand {
+  position: relative; overflow: hidden; color: #fff; padding: 44px clamp(28px, 5vw, 72px);
+  display: flex; flex-direction: column; justify-content: center; gap: 18px;
+  background:
+    radial-gradient(600px 400px at 110% -10%, rgba(255,255,255,.14), transparent 60%),
+    radial-gradient(500px 380px at -10% 110%, rgba(224,122,95,.35), transparent 60%),
+    linear-gradient(150deg, #17524F 0%, var(--primary) 45%, #2FA39A 100%);
+}
+.m-auth .auth-logo { position: absolute; top: 28px; left: clamp(28px, 5vw, 72px); display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; }
+.m-auth .auth-logo b { color: #CFEFEA; }
+.m-auth .auth-logo .brand-mark { background: rgba(255,255,255,.16); box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
+.m-auth .auth-brand h1 { font-size: clamp(28px, 3.2vw, 40px); line-height: 1.12; margin: 0; max-width: 16ch; letter-spacing: -.02em; position: relative; }
+.m-auth .auth-lead { font-size: 17px; opacity: .9; max-width: 42ch; margin: 0; position: relative; }
+.m-auth .auth-props { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 14px; position: relative; max-width: 460px; }
+.m-auth .auth-props li { display: flex; gap: 14px; align-items: flex-start; }
+.m-auth .auth-props li > span { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); font-size: 18px; }
+.m-auth .auth-props b { display: block; font-size: 15px; } .m-auth .auth-props small { opacity: .82; font-size: 13px; }
+.m-auth .auth-foot { opacity: .75; position: relative; margin: 8px 0 0; }
+
+/* Paw illustration from pure CSS gradients */
+.m-auth .auth-paw { position: absolute; right: -40px; bottom: -30px; width: 300px; height: 300px; transform: rotate(-18deg); opacity: .14; pointer-events: none; }
+.m-auth .auth-paw i { position: absolute; display: block; background: radial-gradient(circle at 40% 35%, #fff, #e8fffb 60%, #bfeee7); border-radius: 50%; }
+.m-auth .auth-paw .pad { left: 70px; top: 130px; width: 160px; height: 135px; border-radius: 48% 48% 44% 44% / 55% 55% 45% 45%; }
+.m-auth .auth-paw .t1 { left: 22px; top: 70px; width: 62px; height: 80px; transform: rotate(-24deg); }
+.m-auth .auth-paw .t2 { left: 92px; top: 20px; width: 64px; height: 86px; transform: rotate(-6deg); }
+.m-auth .auth-paw .t3 { left: 168px; top: 22px; width: 64px; height: 86px; transform: rotate(8deg); }
+.m-auth .auth-paw .t4 { left: 232px; top: 76px; width: 60px; height: 78px; transform: rotate(26deg); }
+
+.m-auth .auth-main { display: grid; place-items: center; padding: 40px 24px; background: var(--bg); }
+.m-auth .auth-card { width: min(520px, 100%); padding: 32px; border-radius: 22px; }
+.m-auth .auth-card h2 { margin: 0 0 4px; font-size: 26px; letter-spacing: -.01em; }
+.m-auth .auth-tabs { margin: 18px 0 16px; }
+.m-auth .auth-form { display: grid; gap: 12px; }
+.m-auth .auth-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.m-auth .auth-field { display: grid; gap: 5px; min-width: 0; }
+.m-auth .auth-field label { font-size: 13px; font-weight: 600; }
+.m-auth .auth-req { color: var(--accent); }
+.m-auth .auth-field.invalid input { border-color: var(--danger); }
+.m-auth .auth-msg { font-size: 12px; color: var(--muted); min-height: 0; }
+.m-auth .auth-msg.err { color: var(--danger); font-weight: 550; }
+.m-auth .auth-pw { position: relative; }
+.m-auth .auth-pw input { padding-right: 64px; }
+.m-auth .auth-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: var(--primary); font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; padding: 6px 8px; border-radius: 8px; }
+.m-auth .auth-eye:hover { background: var(--primary-soft); }
+.m-auth .auth-strength { height: 5px; }
+.m-auth .auth-consent label { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; font-weight: 400; line-height: 1.45; cursor: pointer; }
+.m-auth .auth-consent input { margin-top: 3px; flex: none; }
+.m-auth .auth-submit { width: 100%; justify-content: center; padding: 12px; font-size: 15px; margin-top: 4px; }
+.m-auth .auth-submit.loading { opacity: .8; cursor: progress; }
+.m-auth .auth-status:empty { display: none; }
+.m-auth .auth-wake { display: flex; gap: 10px; align-items: center; font-size: 13px; background: var(--primary-soft); border-radius: var(--radius-sm); padding: 10px 12px; }
+.m-auth .auth-spinner { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--primary) 25%, transparent); border-top-color: var(--primary); animation: authspin .8s linear infinite; }
+@keyframes authspin { to { transform: rotate(360deg); } }
+.m-auth .auth-offline { background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: var(--radius-sm); padding: 12px 14px; display: grid; gap: 6px; }
+.m-auth .auth-offline p { margin: 0; }
+.m-auth .auth-or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; margin: 18px 0 12px; }
+.m-auth .auth-or::before, .m-auth .auth-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.m-auth .auth-demo { width: 100%; justify-content: center; }
+.m-auth .auth-note { text-align: center; margin: 8px 0 0; }
+
+@media (max-width: 900px) {
+  .m-auth .auth-split { grid-template-columns: 1fr; }
+  .m-auth .auth-brand { padding: 84px 24px 32px; }
+  .m-auth .auth-props { grid-template-columns: 1fr 1fr; }
+  .m-auth .auth-props small { display: none; }
+}
+@media (max-width: 520px) {
+  .m-auth .auth-two, .m-auth .auth-props { grid-template-columns: 1fr; }
+  .m-auth .auth-card { padding: 22px; }
+  .m-auth .auth-main { padding: 20px 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .m-auth .auth-spinner { animation: none; } }

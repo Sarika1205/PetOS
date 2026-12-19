@@ -1,6 +1,6 @@
 # PetOS module brief (for build agents)
 
-PetOS is a no-build vanilla JS (ES modules) web app at d:\summa\PetOS. Served statically (GitHub Pages). No npm, no frameworks, no external CDNs except Google Fonts already loaded.
+PetOS is a no-build vanilla JS (ES modules) web app at d:\summa\PetOS. Served statically (GitHub Pages). No npm, no frameworks. External CDNs allowed only for: Google Fonts, Leaflet (unpkg), WebLLM (esm.run).
 
 READ FIRST: js/store.js, js/ui.js, js/engine.js, js/kb.js. They are the shared core. DO NOT EDIT THEM, and do not edit index.html, js/app.js or css/app.css — the lead owns them.
 

@@ -31,3 +31,47 @@ export async function askBackend(question, pet, language) {
     return r.ok ? await r.json() : null;
   } catch { return null; }
 }
+
+// ---------- Accounts & cloud sync (free Render backend) ----------
+function token() {
+  try { return JSON.parse(localStorage.getItem('petos.session'))?.token || null; } catch { return null; }
+}
+
+// Render's free tier sleeps; the first request can take ~40s. Auth calls use 60s.
+export const AUTH_TIMEOUT = 60000;
+export const DEFAULT_TIMEOUT = 12000;
+
+async function call(path, { method = 'GET', body, timeout = DEFAULT_TIMEOUT, auth = true } = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  const t = auth ? token() : null;
+  if (t) headers.Authorization = `Bearer ${t}`;
+  let r;
+  try {
+    r = await fetch(`${API_BASE}${path}`, {
+      method, headers, body: body != null ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(timeout),
+    });
+  } catch (e) {
+    const err = new Error(e?.name === 'TimeoutError' ? 'The server took too long to respond. Please try again.' : 'Could not reach the PetOS server. Check your connection.');
+    err.network = true;
+    throw err;
+  }
+  let json = null;
+  try { json = await r.json(); } catch {}
+  if (!r.ok) {
+    const err = new Error(json?.error || `Request failed (${r.status})`);
+    err.status = r.status;
+    throw err;
+  }
+  return json || {};
+}
+
+export const register = ({ username, email, phone, password, displayName }) =>
+  call('/api/auth/register', { method: 'POST', body: { username, email, phone, password, displayName }, timeout: AUTH_TIMEOUT, auth: false });
+export const login = ({ login: id, password }) =>
+  call('/api/auth/login', { method: 'POST', body: { login: id, password }, timeout: AUTH_TIMEOUT, auth: false });
+export const me = () => call('/api/me');
+export const updateMe = (patch) => call('/api/me', { method: 'PUT', body: patch });
+export const deleteMe = () => call('/api/me', { method: 'DELETE', timeout: AUTH_TIMEOUT });
+export const getData = () => call('/api/data', { timeout: AUTH_TIMEOUT });
+export const putData = (data, updatedAt) => call('/api/data', { method: 'PUT', body: { data, updatedAt } });

@@ -45,37 +45,49 @@ Open http://localhost:8080. Voice features need Chrome or Edge and a secure cont
 
 ## Status
 
-- **This is a front-end prototype.** All data stays in `localStorage`.
+- Accounts and data sync go through the free Render backend. Each account's data is also cached on the device.
 - **Media analysis is a transparent on-device heuristic demo.** The UI says so. Production would plug validated vision and audio models and an LLM in behind the `engine.js` interface, limited to the retrieved evidence.
 
 > PetOS is an AI assistant, not a licensed veterinarian. In an emergency, contact a veterinarian immediately.
 
-## Deployment
+## What's new: accounts, pets, records, alerts, map, on-device AI (₹0)
 
-| Part | Host | Config |
+- **Login**: username, display name, email and contact number. Passwords are bcrypt-hashed and sessions use JWT. "This device only" and demo modes are also available.
+- **My Pets**: any number of pets (dog, cat, bird, rabbit, fish, other) with photo, breed, DOB, weight, microchip, diet, conditions, allergies and vet contact.
+- **Health Records & Alerts**:
+  - Vaccinations with due and overdue status.
+  - Medicines with a dose checklist. Doses are copied from the prescription; PetOS never suggests one.
+  - Health history: visits, labs, surgery, deworming, flea/tick, weight, attachments.
+  - Printable vet summary.
+  - Alerts bell, browser reminders and `.ics` calendar export.
+- **Pet Places Map**: vets, pet shops and food, grooming, boarding, shelters and dog parks from OpenStreetMap (free), plus Google Maps directions links and a keyless Google Maps search.
+- **Personal AI per pet (free, private)**: an open model (Qwen2.5, Apache-2.0) runs in the browser via WebLLM.
+  - It only receives the verified evidence and that pet's records.
+  - Code-level guards discard any answer containing doses, diagnoses or mind-reading.
+  - For emergencies or when evidence is missing, it is never called.
+- **Our own fine-tuning pipeline**: [training/](training/), which you run on free Colab or Kaggle GPUs. No model ships unless `eval_safety.py` passes 100% on the safety cases and a licensed vet reviews samples.
+
+## Deploy (₹0)
+
+| Part | Host | Free tier |
 |---|---|---|
-| Frontend (static) | **Vercel**: https://petos-amber.vercel.app | `vercel.json`, `.vercelignore` |
-| Backend API | **Render**: `petos-api` web service | `render.yaml` (Blueprint) |
+| Frontend | Vercel: https://petos-amber.vercel.app (auto-deploys from `main`) | Hobby |
+| Backend API | Render web service `petos-api` (`render.yaml`) | Free |
+| Database | Neon Postgres (`DATABASE_URL`) | Free |
+| Map data | OpenStreetMap (Overpass + Nominatim) | Free |
+| AI | Runs in the user's browser (WebGPU) | Free |
 
-**Backend** ([backend/server.js](backend/server.js)): Node + Express.
-- `GET /api/health`
-- `GET /api/kb`
-- `POST /api/ask`
+### Step by step
 
-It reuses the same evidence engine as the frontend.
-- **Emergencies and abstentions** never reach the model; the fixed safe reply is returned.
-- **Claude** (`claude-opus-5-5`) is called only when verified evidence exists, and is instructed to use **only** that evidence, in English, Tamil or Hindi.
-- **Without `ANTHROPIC_API_KEY`** the API still runs in local evidence mode.
+1. **Database.** On neon.tech, sign up and create a project (region: Singapore). Copy the connection string (`postgresql://…?sslmode=require`).
+2. **Backend.** On dashboard.render.com:
+   - Choose **New → Blueprint** and connect GitHub repo `Sarika1205/PetOS`. Render reads `render.yaml`.
+   - When asked, paste the Neon string into `DATABASE_URL`. `JWT_SECRET` is generated automatically.
+   - Click **Apply** and wait for the deploy.
+   - Open `https://<service>.onrender.com/api/health`. It should show `"ok":true,"storage":"postgres"`.
+3. **Connect the frontend.** If the Render URL is not `https://petos-api.onrender.com`, change `DEFAULT_API` in `js/api.js` to your URL and push. Vercel redeploys automatically.
+4. **CORS.** If you use another frontend domain, add it to `ALLOWED_ORIGINS` in Render's environment settings.
 
-**Deploy the backend on Render:**
-1. In Render, choose **New → Blueprint** and select this repo. It reads `render.yaml`.
-2. Set `ANTHROPIC_API_KEY` in the service's environment variables.
-3. If your service URL differs from `https://petos-api.onrender.com`, open the site and run this in the browser console:
-   `localStorage.setItem('petos.api', 'https://<your-service>.onrender.com')`
+Free Render services sleep after 15 minutes idle. The first request then takes about 40 seconds, and the login screen shows "Waking the server…".
 
-**Run the backend locally:**
-
-```bash
-cd backend && npm install
-ANTHROPIC_API_KEY=... npm start   # http://localhost:8787
-```
+> PetOS is an AI assistant, not a licensed veterinarian. In an emergency, contact a veterinarian immediately.

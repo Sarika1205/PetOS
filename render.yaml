@@ -9,9 +9,9 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
-      - key: ANTHROPIC_API_KEY
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
         sync: false
-      - key: CLAUDE_MODEL
-        value: claude-opus-5-5
       - key: ALLOWED_ORIGINS
         value: https://petos-amber.vercel.app,https://sarika1205.github.io,http://localhost:8080

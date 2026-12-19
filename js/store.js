@@ -1,5 +1,8 @@
 // PetOS shared data store — localStorage-backed, single source of truth for every module.
-const KEY = 'petos.v2';
+// Per-account storage. 'demo' = sample data; real accounts start empty.
+const SESSION_KEY = 'petos.session';
+export const session = (() => { try { return JSON.parse(localStorage.getItem(SESSION_KEY)); } catch { return null; } })();
+const KEY = session ? `petos.v2.${session.user?.id || 'local'}` : 'petos.v2.demo';
 
 function seedLogs(baseline, dipDays, dip) {
   // 30 days of daily logs; deterministic pseudo-noise; last `dipDays` reduced by `dip` factors.
@@ -80,15 +83,52 @@ function seed() {
   };
 }
 
+function emptyState() {
+  return { activePetId: null, language: 'en', consent: { memory: true, camera: false, microphone: false, shareWithVet: false, retentionDays: 365 },
+    audit: [{ at: new Date().toISOString(), action: 'Account workspace created', actor: 'owner' }], pets: [] };
+}
+const isDemo = !session || session.user?.id === 'demo';
 let state;
-try { state = JSON.parse(localStorage.getItem(KEY)) || seed(); } catch { state = seed(); }
+try { state = JSON.parse(localStorage.getItem(KEY)) || (isDemo ? seed() : emptyState()); } catch { state = isDemo ? seed() : emptyState(); }
+
+// Species reference values: used ONLY until the pet has its own logs; always labelled as reference, never as the pet's data.
+export const SPECIES = {
+  dog: { avatar: '🐕', base: { activityMin: 60, appetitePct: 90, waterMl: 1000, sleepHr: 13, playMin: 30, aloneHr: 4, weightKg: 15 } },
+  cat: { avatar: '🐈', base: { activityMin: 30, appetitePct: 90, waterMl: 200, sleepHr: 15, playMin: 20, aloneHr: 6, weightKg: 4 } },
+  bird: { avatar: '🦜', base: { activityMin: 60, appetitePct: 90, waterMl: 30, sleepHr: 11, playMin: 30, aloneHr: 4, weightKg: 0.3 } },
+  rabbit: { avatar: '🐇', base: { activityMin: 120, appetitePct: 90, waterMl: 300, sleepHr: 9, playMin: 30, aloneHr: 4, weightKg: 2 } },
+  fish: { avatar: '🐟', base: { activityMin: 0, appetitePct: 90, waterMl: 0, sleepHr: 8, playMin: 0, aloneHr: 0, weightKg: 0.05 } },
+  other: { avatar: '🐾', base: { activityMin: 30, appetitePct: 90, waterMl: 200, sleepHr: 12, playMin: 15, aloneHr: 4, weightKg: 1 } },
+};
+
+export function newPet(data = {}) {
+  const sp = SPECIES[data.species] ? data.species : 'other';
+  return {
+    id: 'p' + Date.now().toString(36), name: 'New pet', species: sp, breed: '', sex: '', dob: '', weightKg: null,
+    avatar: SPECIES[sp].avatar, color: '#3AA597', microchip: '', photo: null, notes: '',
+    conditions: [], allergies: [], medications: [], vaccines: [], records: [], diet: '',
+    vet: { name: '', clinic: '', phone: '' },
+    baseline: { ...SPECIES[sp].base, ...(data.weightKg ? { weightKg: +data.weightKg } : {}) }, baselineSource: 'species-reference',
+    logs: [], memory: [], timeline: [{ date: new Date().toISOString().slice(0, 10), type: 'owner', title: 'Added to PetOS', source: 'owner' }],
+    sounds: [], analyses: [], chats: [], plan: null, training: [], createdAt: new Date().toISOString(),
+    ...data, species: sp,
+  };
+}
 const subs = new Set();
 
 export const store = {
   get state() { return state; },
-  get pet() { return state.pets.find((p) => p.id === state.activePetId) || state.pets[0]; },
+  get pet() { return state.pets.find((p) => p.id === state.activePetId) || state.pets[0] || null; },
+  get session() { return session; },
+  get isDemo() { return isDemo; },
+  addPet(data) { const p = newPet(data); state.pets.push(p); state.activePetId = p.id; this.audit(`Pet added: ${p.name}`); return p; },
+  updatePet(id, patch) { const p = state.pets.find((x) => x.id === id); if (p) { Object.assign(p, patch); this.save(); } return p; },
+  removePet(id) { const p = state.pets.find((x) => x.id === id); state.pets = state.pets.filter((x) => x.id !== id); if (state.activePetId === id) state.activePetId = state.pets[0]?.id || null; this.audit(`Pet removed: ${p?.name}`); },
+  replaceState(next) { state = next; localStorage.setItem(KEY, JSON.stringify(state)); subs.forEach((f) => f(state)); },
+  login(sess) { localStorage.setItem(SESSION_KEY, JSON.stringify(sess)); location.hash = '#/today'; location.reload(); },
+  logout() { localStorage.removeItem(SESSION_KEY); location.hash = '#/auth'; location.reload(); },
   setPet(id) { state.activePetId = id; this.save(); },
-  save() { localStorage.setItem(KEY, JSON.stringify(state)); subs.forEach((f) => f(state)); },
+  save() { state.updatedAt = new Date().toISOString(); try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { console.warn('Storage full', e); } subs.forEach((f) => f(state)); },
   subscribe(f) { subs.add(f); return () => subs.delete(f); },
   audit(action) { state.audit.unshift({ at: new Date().toISOString(), action, actor: 'owner' }); state.audit = state.audit.slice(0, 200); this.save(); },
   addTimeline(evt) { this.pet.timeline.unshift({ date: new Date().toISOString().slice(0, 10), ...evt }); this.save(); },
@@ -97,10 +137,11 @@ export const store = {
     this.pet.memory.unshift({ id: 'm' + Date.now(), category, text, source, confirmed: source !== 'ai', at: new Date().toISOString().slice(0, 10) });
     this.save();
   },
-  reset() { state = seed(); this.save(); },
+  reset() { state = isDemo ? seed() : emptyState(); this.save(); },
 };
 
 export function ageOf(p) {
+  if (!p?.dob) return 'age unknown';
   const ms = Date.now() - new Date(p.dob).getTime();
   const y = Math.floor(ms / 3.156e10); const m = Math.floor((ms % 3.156e10) / 2.63e9);
   return y ? `${y} yr${y > 1 ? 's' : ''}${m ? ` ${m} mo` : ''}` : `${m} mo`;
@@ -108,6 +149,7 @@ export function ageOf(p) {
 
 // Compare the last `days` of a metric against the pet's own baseline.
 export function trend(p, key, days = 5) {
+  if (!p.logs?.length) return { recent: 0, baseline: p.baseline?.[key] || 0, change: 0, days, noData: true };
   const recent = p.logs.slice(-days);
   const prior = p.logs.slice(0, -days);
   const avg = (a) => a.reduce((s, l) => s + l[key], 0) / (a.length || 1);

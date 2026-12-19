@@ -1,0 +1,46 @@
+/* PetOS — Pet Places Near You */
+.m-places .pl-emergency { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.m-places .pl-em-text { display: flex; flex-direction: column; gap: 4px; flex: 1 1 280px; }
+.m-places .pl-tabs { margin-bottom: 12px; }
+.m-places .pl-pane[hidden] { display: none !important; }
+.m-places .pl-controls { align-items: center; gap: 10px; }
+.m-places .pl-search { display: flex; gap: 8px; flex: 1 1 320px; flex-wrap: wrap; }
+.m-places .pl-search input { flex: 1 1 180px; min-width: 0; }
+.m-places .pl-radius { align-items: center; gap: 6px; white-space: nowrap; }
+.m-places .pl-radius select { width: auto; }
+.m-places .pl-chips { gap: 8px; }
+.m-places .pl-status { min-height: 1.4em; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+.m-places .pl-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .m-places .pl-layout { grid-template-columns: 1fr; } }
+.m-places .pl-map-card { padding: 8px; }
+.m-places .pl-map { height: 520px; width: 100%; border-radius: calc(var(--radius) - 4px); overflow: hidden; background: var(--surface-2); z-index: 0; }
+@media (max-width: 900px) { .m-places .pl-map { height: 360px; } }
+.m-places .pl-map-fail { display: grid; place-items: center; height: 100%; padding: 24px; text-align: center; }
+.m-places .pl-note { margin: 8px 4px 2px; }
+
+.m-places .pl-list-card { max-height: 620px; display: flex; flex-direction: column; }
+.m-places .pl-list-card .pl-list { overflow-y: auto; flex: 1; }
+.m-places .pl-list { list-style: none; margin: 0; padding: 0; }
+.m-places .pl-item { padding: 12px 8px; border-bottom: 1px solid var(--line); cursor: pointer; display: flex; flex-direction: column; gap: 4px; border-radius: 8px; }
+.m-places .pl-item:hover, .m-places .pl-item:focus-visible { background: var(--surface-2); outline: none; }
+.m-places .pl-name { font-weight: 600; }
+.m-places .pl-actions { gap: 6px; margin-top: 4px; }
+
+.m-places .pl-gwrap { padding: 8px; }
+.m-places .pl-gframe { width: 100%; height: 560px; border: 0; border-radius: calc(var(--radius) - 4px); background: var(--surface-2); }
+
+/* Leaflet markers (divIcon) */
+.m-places .pl-marker { background: none; border: none; }
+.m-places .pl-pin { display: grid; place-items: center; width: 34px; height: 34px; font-size: 18px; background: var(--surface, #fff); border: 2px solid var(--primary, #6b4eff); border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+.m-places .pl-vet { border-color: var(--danger, #d33); }
+.m-places .pl-shop { border-color: var(--accent, #e89b2d); }
+.m-places .pl-groom { border-color: #b05cc8; }
+.m-places .pl-board { border-color: #3a86c8; }
+.m-places .pl-shelter { border-color: #e05a7a; }
+.m-places .pl-park { border-color: var(--ok, #2e9e5b); }
+.m-places .pl-friendly { border-color: var(--muted, #888); }
+.m-places .pl-me { border-color: var(--text, #222); }
+.m-places .pl-pin > i { font-style: normal; transform: rotate(45deg); line-height: 1; }
+.m-places .leaflet-popup-content { margin: 10px 12px; }
+.m-places .pl-popup a { color: var(--primary); }

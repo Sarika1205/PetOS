@@ -1,0 +1,30 @@
+/* PetOS — Account */
+.m-account .acc-hero { display: flex; align-items: center; gap: 18px; margin-bottom: 18px; flex-wrap: wrap;
+  background: radial-gradient(500px 160px at 0 0, var(--primary-soft), transparent 70%), var(--surface); }
+.m-account .acc-avatar { width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center; font-size: 22px; font-weight: 700; color: #fff;
+  background: linear-gradient(135deg, var(--primary), #2FA39A); box-shadow: 0 10px 24px color-mix(in srgb, var(--primary) 30%, transparent); }
+.m-account .acc-who { flex: 1; min-width: 0; }
+.m-account .acc-who h2 { margin: 0; font-size: 22px; }
+.m-account .acc-who p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.m-account .acc-mode { font-weight: 650; }
+.m-account .acc-cols { align-items: start; gap: 18px; }
+.m-account .acc-form { display: grid; gap: 14px; }
+.m-account .acc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.m-account .acc-field { display: grid; gap: 5px; min-width: 0; }
+.m-account .acc-field label { font-size: 13px; font-weight: 600; }
+.m-account .acc-field input[readonly] { background: var(--surface-2); color: var(--muted); cursor: not-allowed; }
+.m-account .acc-err { color: var(--danger); font-size: 13px; font-weight: 550; }
+.m-account .acc-err:empty { display: none; }
+.m-account .acc-sync { display: flex; align-items: center; gap: 10px; background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 14px; }
+.m-account .acc-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
+.m-account .acc-dot[data-state="ok"] { background: var(--ok); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 20%, transparent); }
+.m-account .acc-dot[data-state="saving"], .m-account .acc-dot[data-state="pending"] { background: var(--warn); animation: accpulse 1s ease-in-out infinite; }
+.m-account .acc-dot[data-state="offline"], .m-account .acc-dot[data-state="error"] { background: var(--danger); }
+.m-account .acc-dot[data-state="local"] { background: var(--primary); }
+.m-account .acc-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; overflow-wrap: anywhere; }
+@keyframes accpulse { 50% { opacity: .4; } }
+@media (max-width: 600px) { .m-account .acc-grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .m-account .acc-dot { animation: none !important; } }
+/* global sync indicator (element #sync-status, if the shell provides one) */
+#sync-status { font-size: 12px; color: var(--muted); }
+#sync-status[data-state="error"], #sync-status[data-state="offline"] { color: var(--danger); }

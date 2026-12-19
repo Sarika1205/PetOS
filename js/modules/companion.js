@@ -4,7 +4,7 @@ import { store, ageOf, trend } from '../store.js';
 import { h, prov, toast, modal, emergencyBanner, AI_NOTICE } from '../ui.js';
 import { answer, detectEmergency, cite, ABSTAIN } from '../engine.js';
 import { KB } from '../kb.js';
-import { askBackend } from '../api.js';
+import { slmSupported, slmStatus, slmSettings, saveSlmSettings, slmCached, loadSLM, unloadSLM, askSLM, SLM_MODELS } from '../slm.js';
 
 // ---------- Fixed UI strings (only these are translated in the demo) ----------
 const T = {
@@ -256,9 +256,69 @@ export default function render(root, ctx) {
   const notice = h('div', { class: 'ai-notice cmp-notice', role: 'note' });
   const langNote = h('p', { class: 'small muted cmp-langnote' });
 
+  // On-device SLM toggle (WebLLM). Opens a consent/explainer modal; nothing downloads without a click.
+  const slmBtn = h('button', { class: 'btn btn-sm btn-ghost cmp-slm-btn', type: 'button', title: 'Optional on-device AI (runs in your browser, free, private)', onclick: () => openSlmModal() });
+  function paintSlmBtn() {
+    const st = slmStatus().state, on = slmSettings().enabled;
+    slmBtn.textContent = '🧠 On-device AI: ' + (st === 'loading' ? `Loading ${Math.round((slmStatus().progress.progress || 0) * 100)}%` : on && st === 'ready' ? 'On' : on ? 'On (not loaded)' : 'Off');
+    slmBtn.setAttribute('aria-pressed', on && st === 'ready' ? 'true' : 'false');
+  }
+  function openSlmModal() {
+    const cfg = slmSettings();
+    const supported = slmSupported();
+    let chosen = cfg.model;
+    const bar = h('span', { style: { width: '0%' } });
+    const progText = h('div', { class: 'small muted' });
+    const statusLine = h('p', { class: 'small' });
+    const startBtn = h('button', { class: 'btn btn-primary', type: 'button', disabled: !supported });
+    const offBtn = h('button', { class: 'btn btn-ghost', type: 'button', onclick: async () => {
+      saveSlmSettings({ enabled: false }); await unloadSLM(); store.audit('On-device AI turned off'); paintSlmBtn(); refresh(); toast('On-device AI turned off'); } }, 'Turn off');
+    const choices = h('div', { class: 'stack' }, SLM_MODELS.map((m) => h('label', { class: 'row' },
+      h('input', { type: 'radio', name: 'slm-model', value: m.id, checked: m.id === chosen, disabled: !supported, onchange: () => { chosen = m.id; } }),
+      h('span', {}, h('strong', {}, m.label), h('span', { class: 'muted small' }, ` · one-time download ${m.size} · ${m.licence}`)))));
+    function refresh() {
+      const st = slmStatus();
+      const on = slmSettings().enabled;
+      bar.style.width = `${Math.round((st.progress.progress || 0) * 100)}%`;
+      progText.textContent = st.state === 'loading' ? st.progress.text : '';
+      statusLine.textContent = !supported ? '⚠ This browser has no WebGPU. Use a recent Chrome or Edge (desktop or Android). PetOS works fully without it.'
+        : st.state === 'ready' ? `✓ Loaded: ${st.model}${on ? '' : ' (disabled)'}`
+        : st.state === 'loading' ? 'Downloading / preparing model… you can keep using PetOS.'
+        : st.state === 'error' ? `⚠ Could not load: ${st.error}` : on ? 'Enabled — model not loaded yet.' : 'Off.';
+      startBtn.textContent = st.state === 'ready' && on ? 'Reload with selected model' : 'Download & turn on';
+      startBtn.disabled = !supported || st.state === 'loading';
+      offBtn.hidden = !on;
+    }
+    startBtn.addEventListener('click', async () => {
+      saveSlmSettings({ enabled: true, model: chosen });
+      store.audit(`On-device AI enabled (${chosen})`);
+      refresh(); paintSlmBtn();
+      try {
+        await loadSLM(chosen, () => { refresh(); paintSlmBtn(); });
+        toast('On-device AI ready — it runs only in your browser');
+      } catch (err) { toast('On-device AI could not load: ' + (err?.message || err), 'error'); }
+      refresh(); paintSlmBtn();
+    });
+    modal('On-device AI (optional)', h('div', { class: 'stack' },
+      h('p', {}, 'Adds a short plain-language explanation written by a small open model (Qwen2.5, Apache-2.0) that runs ', h('strong', {}, 'entirely in your browser'), '. Free, no account, nothing you type is sent to a server.'),
+      h('ul', { class: 'small' },
+        h('li', {}, 'One-time download: ~1 GB (1.5B) or ~400 MB (0.5B). Cached by the browser — later visits load from disk. Use Wi-Fi.'),
+        h('li', {}, 'Needs Chrome or Edge with WebGPU and roughly 2–4 GB of free memory.'),
+        h('li', {}, 'Safety: it is never used for emergencies or when PetOS has no verified source; it may only rephrase the cited sources; answers containing doses, drug advice or diagnoses are automatically discarded.'),
+        h('li', {}, 'It is an AI interpretation, not a veterinarian. Always talk to a vet about your pet’s health.')),
+      choices, statusLine, h('div', { class: 'meter', 'aria-label': 'Model download progress' }, bar), progText,
+      h('div', { class: 'row' }, startBtn, offBtn)));
+    refresh();
+  }
+  // Auto-load only if the user enabled it before AND the weights are already cached (no surprise downloads).
+  if (slmSettings().enabled && slmSupported() && slmStatus().state === 'idle') {
+    slmCached(slmSettings().model).then((c) => { if (c && alive) loadSLM(slmSettings().model, () => alive && paintSlmBtn()).then(() => alive && paintSlmBtn(), () => alive && paintSlmBtn()); });
+  }
+  paintSlmBtn();
+
   const header = h('div', { class: 'cmp-head' },
     h('div', { class: 'cmp-title' }, h('div', { class: 'cmp-avatar', 'aria-hidden': 'true' }, pet.avatar || '🐾', h('span', { class: 'cmp-ai-dot' }, 'AI')), h('div', {}, titleEl, subEl)),
-    h('div', { class: 'cmp-controls row' }, langSel, h('label', { class: 'cmp-switch' }, voiceToggle, h('span', { class: 'cmp-slider' }), voiceLabel), stopBtn, vetBtn));
+    h('div', { class: 'cmp-controls row' }, langSel, h('label', { class: 'cmp-switch' }, voiceToggle, h('span', { class: 'cmp-slider' }), voiceLabel), stopBtn, slmBtn, vetBtn));
 
   const emergencySlot = h('div', { class: 'cmp-emergency-slot' });
   const thread = h('div', { class: 'cmp-thread', 'aria-live': 'polite' });
@@ -389,14 +449,16 @@ export default function render(root, ctx) {
       paintThread();
       const sp = replies.find((r) => r.speak);
       if (sp && (state.companionVoice || sp.emergency)) speak(sp);
-      // Optional: Claude explanation from the backend, grounded in the same retrieved evidence.
+      // Optional: on-device SLM explanation, grounded ONLY in the same retrieved evidence.
+      // askSLM() itself refuses emergencies / abstentions / no-evidence and post-filters doses & diagnoses.
       const main = replies[0];
-      if (text && main && !main.emergency?.length && !main.abstain) {
-        askBackend(text, pet, state.language).then((res) => {
-          if (!alive || !res || res.mode !== 'claude' || !res.text) return;
+      if (text && main && !main.emergency?.length && !main.abstain && slmSettings().enabled && slmStatus().state === 'ready') {
+        const res = answer(text, pet);
+        askSLM({ question: text, pet, res, language: state.language }).then((out) => {
+          if (!alive || !out || !out.text) return;
           pet.chats.push({
-            role: 'ai', at: new Date().toISOString(), lang: state.language, speak: res.text, speakLang: state.language,
-            sections: [{ kind: 'ai', title: `Claude explanation — grounded only in the ${res.sources?.length || 0} cited source(s) above`, items: [{ text: res.text }] }],
+            role: 'ai', at: new Date().toISOString(), lang: state.language, speak: out.text, speakLang: state.language,
+            sections: [{ kind: 'ai', title: 'On-device AI (Qwen2.5, runs in your browser) — grounded only in the cited sources above', items: [{ text: out.text }] }],
           });
           pet.chats = pet.chats.slice(-100); store.save(); paintThread();
         });

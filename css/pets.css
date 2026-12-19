@@ -1,0 +1,57 @@
+/* PetOS — My Pets */
+.m-pets .pets-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
+.m-pets .pets-card { position: relative; display: flex; flex-direction: column; gap: 14px; padding: 18px; overflow: hidden; transition: transform .18s, box-shadow .18s; }
+.m-pets .pets-card::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 76px; background: linear-gradient(135deg, color-mix(in srgb, var(--pet) 22%, transparent), transparent 80%); pointer-events: none; }
+.m-pets .pets-card:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(31,42,46,.05), 0 14px 32px rgba(31,42,46,.1); }
+.m-pets .pets-card.is-active { border-color: color-mix(in srgb, var(--pet) 60%, var(--line)); }
+.m-pets .pets-open { position: relative; display: flex; gap: 14px; align-items: center; background: none; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; border-radius: 12px; }
+.m-pets .pets-id h3 { margin: 0; font-size: 20px; letter-spacing: -.01em; }
+.m-pets .pets-id p { margin: 2px 0 0; }
+.m-pets .pets-ava { flex: none; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: color-mix(in srgb, var(--pet) 18%, var(--surface)); box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px color-mix(in srgb, var(--pet) 55%, transparent); }
+.m-pets .pets-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.m-pets .pets-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.m-pets .pets-fact { display: flex; gap: 8px; align-items: flex-start; background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px; min-width: 0; }
+.m-pets .pets-fact > span { font-size: 16px; }
+.m-pets .pets-fact small { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.m-pets .pets-fact b { font-size: 13px; display: block; overflow-wrap: anywhere; }
+.m-pets .pets-fact.warn { background: var(--accent-soft); } .m-pets .pets-fact.warn b { color: var(--danger); }
+.m-pets .pets-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: auto; }
+.m-pets .pets-spacer { flex: 1; }
+.m-pets .pets-del:hover { color: var(--danger); }
+.m-pets .pets-add { min-height: 230px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 2px dashed var(--line); border-radius: var(--radius); background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; transition: .18s; }
+.m-pets .pets-add:hover { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+.m-pets .pets-add-plus { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-size: 30px; background: var(--surface); box-shadow: var(--shadow); color: var(--primary); }
+.m-pets .pets-empty { text-align: center; padding: 44px 24px; max-width: 720px; margin: 0 auto; background: radial-gradient(500px 200px at 50% 0, var(--primary-soft), transparent 70%), var(--surface); }
+.m-pets .pets-empty h2 { margin: 6px 0; font-size: 26px; letter-spacing: -.01em; }
+.m-pets .pets-empty-art { width: 88px; height: 88px; margin: 0 auto 8px; border-radius: 28px; display: grid; place-items: center; font-size: 44px; background: linear-gradient(135deg, var(--primary), #2FA39A); box-shadow: 0 12px 30px color-mix(in srgb, var(--primary) 35%, transparent); }
+.m-pets .pets-steps { list-style: none; counter-reset: s; padding: 0; margin: 26px auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; text-align: left; }
+.m-pets .pets-steps li { counter-increment: s; display: grid; gap: 4px; background: var(--surface-2); border-radius: var(--radius-sm); padding: 14px; position: relative; padding-top: 42px; }
+.m-pets .pets-steps li::before { content: counter(s); position: absolute; top: 12px; left: 14px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--primary); color: #fff; font-size: 12px; font-weight: 700; }
+.m-pets .pets-cta { padding: 12px 22px; font-size: 15px; }
+.m-pets .notice { margin-top: 18px; }
+
+/* Form (rendered inside .modal, outside .m-pets root) */
+.pets-modal { width: min(720px, 100%); }
+.pets-form .pets-grid-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.pets-form .pets-field { display: grid; gap: 5px; align-content: start; min-width: 0; }
+.pets-form .pets-field.wide, .pets-form .wide { grid-column: 1 / -1; }
+.pets-form label, .pets-form .pets-label { font-size: 13px; font-weight: 600; }
+.pets-form .pets-req { color: var(--accent); }
+.pets-form .pets-err { color: var(--danger); font-size: 12px; font-weight: 550; }
+.pets-form .pets-err:empty { display: none; }
+.pets-form .pets-sub { margin: 10px 0 0; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; border-top: 1px solid var(--line); padding-top: 14px; }
+.pets-form .pets-photo { display: flex; gap: 16px; align-items: center; }
+.pets-form .pets-photo .stack { gap: 6px; align-items: flex-start; }
+.pets-form .pets-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.pets-form .pets-file:focus-visible + * , .pets-form label.btn:focus-within { outline: 3px solid var(--primary-soft); }
+.pets-form .pets-ava { border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: color-mix(in srgb, var(--pet) 18%, var(--surface)); box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px color-mix(in srgb, var(--pet) 55%, transparent); }
+.pets-form .pets-ava img { width: 100%; height: 100%; object-fit: cover; }
+.pets-form .pets-species .chip { padding: 8px 14px; font-size: 14px; }
+.pets-form .pets-colors { gap: 6px; }
+.pets-form .pets-swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); cursor: pointer; padding: 0; }
+.pets-form .pets-swatch.on { box-shadow: 0 0 0 2px var(--text); }
+
+@media (max-width: 720px) {
+  .m-pets .pets-steps { grid-template-columns: 1fr; }
+  .pets-form .pets-grid-form { grid-template-columns: 1fr; }
+}
