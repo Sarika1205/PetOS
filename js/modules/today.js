@@ -41,7 +41,7 @@ export default function render(root) {
         METRICS.map(([k, label, unit, icon]) => {
           const t = trend(p, k, 5); const pct = Math.round(t.change * 100);
           return h('div', { class: 'metric' },
-            h('div', {}, h('div', { style: { fontWeight: 600 } }, `${icon} ${label}`), h('div', { class: 'small muted' }, `Today ${today[k]} ${unit} · usual ${Math.round(t.baseline * 10) / 10}`)),
+            h('div', {}, h('div', { style: { fontWeight: 600 } }, `${icon} ${label}`), h('div', { class: 'small muted' }, `Today ${today[k]} ${unit} · usual ${k === 'sleepHr' || k === 'aloneHr' ? t.baseline.toFixed(1) : Math.round(t.baseline)} ${unit}`)),
             sparkline(p.logs.map((l) => l[k]), { w: 90, hgt: 28, baseline: t.baseline, color: Math.abs(pct) >= 15 ? 'var(--accent)' : 'var(--primary)' }),
             h('span', { class: Math.abs(pct) < 15 ? 'small muted' : pct < 0 ? 'delta-down small' : 'delta-up small' }, `${pct > 0 ? '+' : ''}${pct}%`));
         }),

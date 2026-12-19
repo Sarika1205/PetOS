@@ -1,0 +1,25 @@
+/* PetOS — Behaviour & training coach */
+.m-coach { display: flex; flex-direction: column; gap: 1.25rem; }
+.m-coach .co-ask { align-items: start; }
+.m-coach .co-ask .chip { text-align: left; }
+.m-coach .co-explain, .m-coach .co-steps { margin: 0; padding-left: 1.3rem; display: grid; gap: .55rem; line-height: 1.5; }
+.m-coach .co-steps li::marker { color: var(--primary); font-weight: 700; }
+.m-coach .co-rb { display: inline-block; white-space: normal; margin: 0; }
+.m-coach .co-serious { border: 2px solid var(--warn); }
+.m-coach .co-referral { border: 1px solid var(--accent); background: var(--accent-soft); }
+.m-coach .co-memory li { gap: .5rem; }
+.m-coach .co-section { margin: .5rem 0 0; font-size: 1.2rem; }
+.m-coach .co-step { gap: .6rem; align-items: flex-start; cursor: pointer; flex-wrap: nowrap; }
+.m-coach .co-step input { width: auto; margin-top: .25rem; accent-color: var(--primary); flex: none; }
+.m-coach .co-done { text-decoration: line-through; color: var(--muted); }
+.m-coach .co-log h4 { margin: .25rem 0 .5rem; }
+.m-coach .co-log form select { width: auto; }
+.m-coach .co-log form input { flex: 1; min-width: 180px; }
+.m-coach .co-chart { max-width: 460px; }
+.m-coach .co-chart svg { display: block; overflow: visible; }
+.m-coach .co-bar:hover path { opacity: .75; }
+.m-coach .co-table { width: 100%; border-collapse: collapse; margin-top: .5rem; }
+.m-coach .co-table th, .m-coach .co-table td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--line); }
+.m-coach .cite { margin: .4rem 0 0; }
+.m-coach .cite a { color: inherit; text-decoration: underline dotted; }
+.m-coach .meter { height: 10px; }

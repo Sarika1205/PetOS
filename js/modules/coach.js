@@ -74,7 +74,7 @@ function referralCard(reasons, ctx) {
 function progressChart(sessions) {
   const W = 320, H = 110, pad = 22, n = sessions.length;
   if (!n) return h('p', { class: 'small muted' }, 'Log a session to see the progress chart.');
-  const slot = (W - pad) / Math.max(n, 6), bw = Math.max(6, Math.min(28, slot - 2));
+  const slot = (W - pad) / Math.max(n, 6), bw = Math.max(10, Math.min(28, slot - 2));
   const y = (r) => H - pad - (r / 5) * (H - pad - 8);
   const bars = sessions.map((s, i) => {
     const x = pad + i * slot + (slot - bw) / 2, top = y(s.rating), hgt = H - pad - top;
