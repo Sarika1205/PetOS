@@ -1,0 +1,134 @@
+/* PetOS — AI Veterinary Voice Companion */
+.m-companion .cmp-wrap { display: flex; flex-direction: column; gap: 14px; max-width: 980px; margin: 0 auto; }
+.m-companion .cmp-head { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
+.m-companion .cmp-title { display: flex; gap: 14px; align-items: center; }
+.m-companion .cmp-title h1 { margin: 0; font-size: 1.5rem; line-height: 1.2; }
+.m-companion .cmp-title p { margin: 4px 0 0; }
+.m-companion .cmp-avatar { position: relative; width: 54px; height: 54px; border-radius: 18px; display: grid; place-items: center; font-size: 28px;
+  background: linear-gradient(135deg, var(--primary-soft), var(--accent-soft)); box-shadow: var(--shadow); flex: none; }
+.m-companion .cmp-ai-dot { position: absolute; right: -6px; bottom: -6px; font-size: 10px; font-weight: 700; letter-spacing: .04em; padding: 2px 6px;
+  border-radius: 999px; background: var(--primary); color: #fff; border: 2px solid var(--surface); }
+.m-companion.is-speaking .cmp-avatar { animation: cmp-breathe 1.6s ease-in-out infinite; }
+.m-companion .cmp-controls { align-items: center; gap: 10px; }
+.m-companion .cmp-controls select { width: auto; min-width: 110px; }
+.m-companion .cmp-notice { margin: 0; }
+
+/* Toggle switch */
+.m-companion .cmp-switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: .9rem; user-select: none; }
+.m-companion .cmp-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.m-companion .cmp-slider { width: 38px; height: 22px; border-radius: 999px; background: var(--line); position: relative; transition: background .2s; flex: none; }
+.m-companion .cmp-slider::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s; }
+.m-companion .cmp-switch input:checked + .cmp-slider { background: var(--primary); }
+.m-companion .cmp-switch input:checked + .cmp-slider::after { transform: translateX(16px); }
+.m-companion .cmp-switch input:focus-visible + .cmp-slider { outline: 2px solid var(--primary); outline-offset: 2px; }
+.m-companion .cmp-stop { border-color: var(--danger); color: var(--danger); }
+
+/* Chat body */
+.m-companion .cmp-body { padding: 0; display: flex; flex-direction: column; overflow: visible; }
+.m-companion .cmp-thread { display: flex; flex-direction: column; gap: 18px; padding: 22px; min-height: 340px; max-height: calc(100vh - 360px); overflow-y: auto; scroll-behavior: smooth; }
+.m-companion .cmp-welcome { text-align: center; margin: auto; max-width: 520px; padding: 24px 8px; }
+.m-companion .cmp-welcome-icon { font-size: 44px; width: 84px; height: 84px; margin: 0 auto 10px; border-radius: 28px; display: grid; place-items: center;
+  background: linear-gradient(135deg, var(--primary-soft), var(--accent-soft)); }
+.m-companion .cmp-welcome h3 { margin: 6px 0; }
+
+.m-companion .cmp-msg { display: flex; gap: 10px; animation: cmp-in .25s ease-out both; }
+.m-companion .cmp-user { flex-direction: column; align-items: flex-end; }
+.m-companion .cmp-user .cmp-bubble { background: var(--primary); color: #fff; border-radius: 18px 18px 4px 18px; max-width: 78%; }
+.m-companion .cmp-ai { align-items: flex-start; }
+.m-companion .cmp-ai-col { min-width: 0; flex: 1; max-width: 88%; }
+.m-companion .cmp-ai .cmp-bubble { background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px 18px 18px 18px; }
+.m-companion .cmp-bubble { padding: 12px 16px; line-height: 1.55; overflow-wrap: anywhere; }
+.m-companion .cmp-ai-avatar { width: 32px; height: 32px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 15px;
+  background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+.m-companion .cmp-time, .m-companion .cmp-meta { margin-top: 4px; }
+.m-companion .cmp-meta { align-items: center; gap: 6px; }
+.m-companion .cmp-via { display: block; opacity: .8; margin-top: 4px; }
+.m-companion .cmp-intro { margin: 0 0 10px; white-space: pre-line; }
+.m-companion .cmp-abstain { font-weight: 600; padding: 10px 12px; border-radius: 10px; background: var(--surface); border-left: 4px solid var(--warn); }
+.m-companion .cmp-em-local { font-weight: 700; color: var(--danger); margin: 0 0 8px; }
+.m-companion .cmp-bubble .emergency { margin: 0 0 10px; }
+
+.m-companion .cmp-sec { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.m-companion .cmp-sec-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
+.m-companion .cmp-sec ul { margin: 0; padding-left: 18px; }
+.m-companion .cmp-sec li { margin: 6px 0; }
+.m-companion .cmp-sec-vet { border-left: 4px solid var(--ok); }
+.m-companion .cmp-sec-ai { border-left: 4px solid var(--accent); background: var(--accent-soft); }
+.m-companion .cmp-sec-observed { border-left: 4px solid var(--primary); }
+.m-companion .cmp-sec-owner { border-left: 4px solid var(--primary); }
+.m-companion .cmp-sec-unknown { border-left: 4px solid var(--muted); }
+.m-companion .cmp-inline-prov { margin-left: 6px; display: inline-block; }
+.m-companion .cmp-cite { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.m-companion .cmp-cite a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); }
+.m-companion .cmp-follow { margin-top: 12px; }
+.m-companion .cmp-follow .row { margin-top: 6px; gap: 6px; }
+.m-companion .cmp-actions { margin-top: 12px; gap: 8px; }
+.m-companion .cmp-ai-foot { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.m-companion .cmp-sys { align-self: center; max-width: 520px; }
+
+/* Typing indicator */
+.m-companion .cmp-dots { display: inline-flex; gap: 4px; vertical-align: middle; }
+.m-companion .cmp-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: cmp-dot 1.2s infinite ease-in-out; }
+.m-companion .cmp-dots i:nth-child(2) { animation-delay: .15s; }
+.m-companion .cmp-dots i:nth-child(3) { animation-delay: .3s; }
+
+/* Suggestions */
+.m-companion .cmp-suggest { padding: 0 22px 10px; }
+.m-companion .cmp-suggest-title { margin-bottom: 6px; }
+.m-companion .cmp-suggest-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.m-companion .cmp-suggest-row .chip { white-space: nowrap; flex: none; }
+
+/* Sticky composer */
+.m-companion .cmp-composer { position: sticky; bottom: 0; z-index: 5; padding: 12px 16px 10px; background: var(--surface);
+  border-top: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); }
+.m-companion .cmp-bar { display: flex; align-items: flex-end; gap: 8px; padding: 6px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface-2);
+  transition: border-color .2s, box-shadow .2s; }
+.m-companion .cmp-bar:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.m-companion .cmp-input { flex: 1; resize: none; border: 0 !important; background: transparent !important; box-shadow: none !important; min-height: 40px; max-height: 160px;
+  padding: 9px 6px; line-height: 1.4; outline: none; }
+.m-companion .cmp-attach { width: 40px; height: 40px; font-size: 18px; flex: none; }
+.m-companion .cmp-send { border-radius: 14px; height: 40px; flex: none; }
+.m-companion .cmp-mic { position: relative; width: 42px; height: 42px; border-radius: 50%; border: 0; cursor: pointer; flex: none; font-size: 18px;
+  background: var(--primary-soft); color: var(--primary); display: grid; place-items: center; transition: background .2s, transform .1s; }
+.m-companion .cmp-mic:hover { transform: scale(1.05); }
+.m-companion .cmp-mic:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.m-companion .cmp-mic-ico { position: relative; z-index: 1; }
+.m-companion .cmp-mic-ring { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; }
+.m-companion .cmp-mic.on { background: var(--danger); color: #fff; }
+.m-companion .cmp-mic.on .cmp-mic-ring { animation: cmp-pulse 1.3s ease-out infinite; }
+.m-companion .cmp-rec { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 6px 10px; border-radius: 12px; font-size: .9rem;
+  background: var(--surface-2); border: 1px solid var(--danger); color: var(--text); }
+.m-companion .cmp-rec[hidden] { display: none; }
+.m-companion .cmp-rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); animation: cmp-blink 1s infinite; flex: none; }
+.m-companion .cmp-rec-label { font-weight: 700; color: var(--danger); font-size: .75rem; letter-spacing: .08em; }
+.m-companion .cmp-rec-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-companion .cmp-foot { margin-top: 6px; align-items: center; gap: 8px; }
+.m-companion .cmp-langnote { margin: 0; flex: 1; }
+
+/* Attachments */
+.m-companion .cmp-attach-slot:empty { display: none; }
+.m-companion .cmp-att-preview { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 8px; padding: 6px 8px 6px 6px; border-radius: 14px;
+  background: var(--surface-2); border: 1px solid var(--line); max-width: 100%; }
+.m-companion .cmp-att-preview img, .m-companion .cmp-att-preview video { width: 48px; height: 48px; object-fit: cover; border-radius: 10px; flex: none; }
+.m-companion .cmp-att-ico { width: 48px; height: 48px; display: grid; place-items: center; font-size: 22px; border-radius: 10px; background: var(--primary-soft); flex: none; }
+.m-companion .cmp-att-meta { min-width: 0; }
+.m-companion .cmp-att-meta strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+.m-companion .cmp-att-chip { display: inline-block; margin-bottom: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.2); font-size: .85rem; }
+
+.m-companion .cmp-emergency-slot:empty { display: none; }
+
+@keyframes cmp-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes cmp-dot { 0%, 80%, 100% { transform: scale(.6); opacity: .4; } 40% { transform: scale(1); opacity: 1; } }
+@keyframes cmp-pulse { 0% { box-shadow: 0 0 0 0 rgba(220, 60, 60, .55); } 100% { box-shadow: 0 0 0 16px rgba(220, 60, 60, 0); } }
+@keyframes cmp-blink { 50% { opacity: .25; } }
+@keyframes cmp-breathe { 50% { transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) {
+  .m-companion * { animation: none !important; transition: none !important; }
+}
+@media (max-width: 640px) {
+  .m-companion .cmp-thread { padding: 14px; max-height: none; }
+  .m-companion .cmp-user .cmp-bubble, .m-companion .cmp-ai-col { max-width: 100%; }
+  .m-companion .cmp-send { padding: 0 12px; }
+  .m-companion .cmp-controls { width: 100%; }
+}

@@ -78,7 +78,7 @@ function generate(p, sch) {
   if (dog) add('play', toTime(playAt), `Play session · ~${base.playMin || 20} min (fetch / find-it)`, `Matches ${p.name}'s usual play baseline`);
   else {
     add('play', toTime(wake + 60), 'Wand-toy "hunt" · 10 min, end with a treat', 'Cats are most active at dawn and dusk');
-    add('play', toTime(Math.max(playAt, 19 * 60)), 'Evening hunt-play · 10 min before dinner', 'Hunt → eat → groom → sleep mirrors natural rhythm');
+    add('play', toTime(toMin(dn) - 20), 'Evening hunt-play · 10 min before dinner', 'Hunt → eat → groom → sleep mirrors natural rhythm');
   }
 
   // Grooming

@@ -129,7 +129,7 @@ function compose(query, pet, lang) {
     reply.sections.push({ title: 'Possible interpretations', kind: 'ai', items: s.interp.map((text) => ({ text })) });
     reply.sections.push({ title: "What we don't know", kind: 'unknown', items: [{ text: 'Logs are owner-entered estimates; PetOS cannot examine your pet. Nothing here is a diagnosis.' }] });
     reply.followUps = filterFollowUps(s.flags.length ? ['Has anything changed at home recently (food, routine, weather, visitors)?', 'Any vomiting, diarrhoea or lethargy?', 'Is your pet drinking normally?'] : ['Anything specific you have noticed today?'], pet);
-    reply.actions.push({ label: 'Open health timeline', href: '#/timeline' });
+    reply.actions.push({ label: 'Open health timeline', href: '#/insights' });
     reply.speak = `${reply.intro} ${s.flags.join(' ')}`;
     return reply;
   }
