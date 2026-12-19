@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PetOS — Lifetime health & wellbeing for every pet</title>
+  <meta name="description" content="PetOS: an evidence-grounded, multimodal, connected lifetime health and wellbeing ecosystem for animals." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/app.css" />
+  <link rel="stylesheet" href="css/companion.css" /><link rel="stylesheet" href="css/vision.css" />
+  <link rel="stylesheet" href="css/sounds.css" /><link rel="stylesheet" href="css/wellbeing.css" />
+  <link rel="stylesheet" href="css/planner.css" /><link rel="stylesheet" href="css/nutrition.css" />
+  <link rel="stylesheet" href="css/coach.css" /><link rel="stylesheet" href="css/insights.css" />
+  <link rel="stylesheet" href="css/profile.css" /><link rel="stylesheet" href="css/vets.css" />
+  <link rel="stylesheet" href="css/knowledge.css" /><link rel="stylesheet" href="css/privacy.css" />
+  <link rel="stylesheet" href="css/devices.css" />
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#/today"><span class="brand-mark">🐾</span><span>Pet<b>OS</b></span></a>
+      <div id="pet-switcher"></div>
+      <nav id="nav" aria-label="Main"></nav>
+      <div class="side-foot small muted">AI assistant — not a veterinarian.<br />Evidence-grounded · Privacy-first</div>
+    </aside>
+    <div class="main-wrap">
+      <header class="topbar">
+        <button class="btn-icon menu-btn" id="menu-btn" aria-label="Open menu">☰</button>
+        <form class="ask" id="ask-form" role="search">
+          <span class="ask-icon">✦</span>
+          <input id="ask-input" placeholder="Ask PetOS anything — “How is Bruno doing today?”" aria-label="Ask PetOS" autocomplete="off" />
+          <a class="btn btn-sm btn-ghost" href="#/companion" title="Talk by voice">🎙 Talk</a>
+          <a class="btn btn-sm btn-ghost" href="#/vision" title="Show your pet">📷 Show</a>
+          <a class="btn btn-sm btn-ghost" href="#/sounds" title="Record a sound">🔊 Record</a>
+        </form>
+        <a class="btn btn-danger btn-sm sos" href="#/vets">SOS Vet</a>
+      </header>
+      <main id="main" tabindex="-1"></main>
+    </div>
+  </div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

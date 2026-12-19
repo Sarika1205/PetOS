@@ -1,0 +1,36 @@
+.m-vets .vets-emergency{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:16px 20px;border-radius:var(--radius);background:linear-gradient(135deg,#fde8e4,#fff3ef);border:1px solid color-mix(in srgb,var(--danger) 35%,transparent);box-shadow:var(--shadow)}
+.m-vets .vets-em-icon{font-size:28px;line-height:1}
+.m-vets .vets-em-text{flex:1;min-width:240px;display:flex;flex-direction:column;gap:2px}
+.m-vets .vets-em-text strong{color:var(--danger)}
+.m-vets .vets-em-text span{font-size:.92em;color:var(--text)}
+.m-vets .vets-layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:900px){.m-vets .vets-layout{grid-template-columns:1fr}}
+.m-vets .vets-sample{background:var(--accent-soft);color:var(--text)}
+.m-vets .vets-filters{align-items:center;gap:8px}
+.m-vets .vets-row{display:flex;gap:14px;align-items:center;padding:14px;border:1px solid var(--line);border-radius:calc(var(--radius) - 4px);background:var(--surface);transition:transform .15s,box-shadow .15s}
+.m-vets .vets-row:hover{transform:translateY(-1px);box-shadow:var(--shadow)}
+.m-vets .vets-row.is-emergency{border-color:color-mix(in srgb,var(--danger) 40%,var(--line))}
+.m-vets .vets-avatar{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:var(--primary-soft);color:var(--primary)}
+.m-vets .vets-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.m-vets .vets-tags{gap:6px;align-items:center}
+.m-vets .vets-actions{display:flex;flex-direction:column;gap:6px}
+@media (max-width:560px){.m-vets .vets-row{flex-wrap:wrap}.m-vets .vets-actions{flex-direction:row;width:100%}}
+.m-vets .vets-field{gap:4px}
+.m-vets .vets-steps{padding-left:20px;display:grid;gap:6px}
+.m-vets .vets-msg{padding:14px;border-radius:calc(var(--radius) - 4px);background:var(--surface-2);display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.m-vets .vets-msg.unread{border-left:4px solid var(--primary)}
+.m-vets .vets-msg p{margin:0}
+.m-vets .vets-rec{padding:10px 12px;border-radius:10px;background:var(--surface);border:1px dashed var(--line);width:100%}
+/* share modal + summary (modal is appended to body, so not prefixed) */
+.vets-share .vets-group{border:1px solid var(--line);border-radius:12px;padding:10px 14px;display:grid;gap:6px;margin:0}
+.vets-share legend{font-weight:600;padding:0 6px}
+.vets-check{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.93em}
+.vets-check input{width:auto}
+.vets-summary{display:flex;flex-direction:column;gap:10px;max-width:640px}
+.vets-summary h3,.vets-summary h4{margin:0}
+.vets-summary ul{margin:6px 0 0;padding-left:18px}
+.vets-sum-sec{border-left:4px solid var(--line);padding:8px 12px;border-radius:0 10px 10px 0;background:var(--surface-2)}
+.vets-sum-sec.sec-vet{border-color:var(--ok)}
+.vets-sum-sec.sec-observed{border-color:var(--primary)}
+.vets-sum-sec.sec-owner{border-color:var(--warn)}
+.vets-sum-sec.sec-ai{border-color:var(--accent);background:var(--accent-soft)}
