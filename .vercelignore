@@ -2,3 +2,5 @@ backend/
 render.yaml
 docs/
 *.md
+training/
+_fixture.html
