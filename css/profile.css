@@ -1,0 +1,55 @@
+/* PetOS — Profile / Individual Pet Intelligence dashboard */
+.m-profile { display: flex; flex-direction: column; gap: 1.25rem; }
+.m-profile h4 { margin: 0 0 .4rem; font-size: .95rem; }
+.m-profile .grid-2 { align-items: start; }
+
+.m-profile .pf-hero { display: grid; grid-template-columns: auto 1fr auto; gap: 1.5rem; align-items: center; padding: 1.75rem;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--pc) 16%, var(--surface)) 0%, var(--surface) 65%); border: 1px solid var(--line); overflow: hidden; position: relative; }
+.m-profile .pf-hero::after { content: ''; position: absolute; right: -60px; top: -60px; width: 220px; height: 220px; border-radius: 50%; background: color-mix(in srgb, var(--pc) 10%, transparent); pointer-events: none; }
+.m-profile .pf-avatar { width: 104px; height: 104px; border-radius: 28px; display: grid; place-items: center; font-size: 3.6rem;
+  background: var(--surface); box-shadow: 0 0 0 4px color-mix(in srgb, var(--pc) 35%, transparent), var(--shadow); }
+.m-profile .pf-eyebrow { font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.m-profile .pf-id h1 { margin: .1rem 0 .15rem; font-size: 2.1rem; line-height: 1.1; }
+.m-profile .pf-sub { margin: 0 0 .9rem; color: var(--muted); }
+.m-profile .pf-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .6rem 1.4rem; margin: 0; }
+.m-profile .pf-facts dt { font-size: .74rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.m-profile .pf-facts dd { margin: .1rem 0 0; font-weight: 600; }
+.m-profile .pf-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9rem; }
+.m-profile .pf-hero-actions { align-items: stretch; z-index: 1; min-width: 180px; }
+
+.m-profile .pf-trends { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: .6rem; }
+.m-profile .pf-trend { padding: .6rem .75rem; border-radius: var(--radius); background: var(--surface-2); display: flex; flex-direction: column; gap: .2rem; }
+.m-profile .pf-trend.out { background: color-mix(in srgb, var(--warn) 14%, var(--surface)); }
+.m-profile .pf-trend.out strong { color: var(--danger); }
+.m-profile .pf-bul li { display: flex; flex-direction: column; gap: .25rem; }
+.m-profile .pf-recs li { display: grid; grid-template-columns: 2rem 1fr auto; gap: .5rem; align-items: center; }
+.m-profile .pf-rec-i { font-size: 1.25rem; }
+.m-profile .pf-events { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .6rem; }
+.m-profile .pf-events li { display: grid; grid-template-columns: 90px 1fr auto; gap: .6rem; align-items: center; padding-bottom: .6rem; border-bottom: 1px dashed var(--line); }
+.m-profile .pf-events li:last-child { border-bottom: 0; }
+
+.m-profile .pf-ask input { flex: 1; min-width: 200px; }
+.m-profile .pf-answer { padding: 1rem 1.1rem; border-radius: var(--radius); background: var(--surface-2); border-left: 4px solid var(--accent); }
+.m-profile .pf-answer p { margin: 0; line-height: 1.55; }
+.m-profile .pf-answer summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
+.m-profile .pf-used li { align-items: flex-start; }
+
+.m-profile .pf-paused { border-left: 4px solid var(--warn); }
+.m-profile .pf-memgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; }
+.m-profile .pf-memcat { display: flex; flex-direction: column; gap: .6rem; }
+.m-profile .pf-mem { padding: .8rem .9rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); display: flex; flex-direction: column; gap: .5rem; transition: box-shadow .15s; }
+.m-profile .pf-mem:hover { box-shadow: var(--shadow); }
+.m-profile .pf-mem p { margin: 0; }
+.m-profile .pf-mem.unconfirmed { border-style: dashed; border-color: var(--accent); background: var(--accent-soft, var(--surface-2)); }
+.m-profile .pf-mem.unconfirmed p { font-style: italic; }
+.m-profile .pf-mem-actions { gap: .35rem; }
+.m-profile .pf-add { padding: 1rem; border-radius: var(--radius); background: var(--surface-2); }
+.m-profile .pf-add-row { display: grid; grid-template-columns: 220px 1fr; gap: .6rem; }
+
+@media (max-width: 760px) {
+  .m-profile .pf-hero { grid-template-columns: 1fr; text-align: left; }
+  .m-profile .pf-avatar { width: 84px; height: 84px; font-size: 2.8rem; }
+  .m-profile .pf-add-row { grid-template-columns: 1fr; }
+  .m-profile .pf-recs li { grid-template-columns: 2rem 1fr; }
+  .m-profile .pf-recs li .btn { grid-column: 2; justify-self: start; }
+}

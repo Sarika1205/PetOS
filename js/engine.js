@@ -25,11 +25,18 @@ export function detectEmergency(text) {
 
 const tok = (s) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length > 2);
 
+// Whole-word / stem match only (min 4 chars for prefix matches) — avoids spurious hits like "eat" in "turmeric".
+const match = (t, w) => w === t || (t.length >= 4 && w.startsWith(t)) || (w.length >= 4 && t.startsWith(w) && t.length - w.length <= 3);
+
 export function retrieve(query, species, k = 3) {
   const q = new Set(tok(query));
+  const lower = ' ' + query.toLowerCase() + ' ';
   return KB.map((doc) => {
     let score = 0;
-    for (const t of doc.keywords) if ([...q].some((w) => t.includes(w) || w.includes(t))) score += 2;
+    for (const t of doc.keywords) {
+      if (t.includes(' ') || t.includes("'")) { if (lower.includes(t)) score += 2; }
+      else if ([...q].some((w) => match(t, w))) score += 2;
+    }
     for (const w of tok(doc.summary)) if (q.has(w)) score += 0.3;
     const applies = doc.species.includes('all') || doc.species.includes(species);
     return { doc, score: applies ? score : score * 0.2, applies };
@@ -40,8 +47,13 @@ export function retrieve(query, species, k = 3) {
 export function answer(query, pet) {
   const emergency = detectEmergency(query);
   const hits = retrieve(query, pet.species);
-  const applicable = hits.filter((r) => r.applies);
-  const res = { emergency, evidence: applicable.map((r) => r.doc), abstained: false, established: [], interpretations: [], unknowns: [], followUps: [] };
+  let applicable = hits.filter((r) => r.applies);
+  // Treatment / dosing questions: only answer if a retrieved source is about that exact substance; never give doses.
+  if (/\b(give|dose|dosage|how much|mg|supplement|medicate|treat (him|her|it) with)\b/i.test(query)) {
+    const subjectCovered = applicable.some((r) => r.doc.risk === 'high' && r.score >= 4);
+    if (!subjectCovered) applicable = [];
+  }
+  const res ={ emergency, evidence: applicable.map((r) => r.doc), abstained: false, established: [], interpretations: [], unknowns: [], followUps: [] };
   if (!applicable.length) {
     res.abstained = !emergency.length;
     res.unknowns.push(`No verified source in the PetOS library matched this question for a ${pet.species}.`);

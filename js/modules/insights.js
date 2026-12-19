@@ -62,8 +62,9 @@ export function buildInsights(p) {
     const lead = g[0];
     const word = (d) => (d.dir === 'low' ? 'below' : 'above');
     let text = `${p.name}'s ${METRICS[lead.key].noun} has been ${word(lead)} ${his} recorded baseline for ${lead.days} days`;
-    const rest = g.slice(1).map((d) => `${METRICS[d.key].noun} has also ${d.dir === 'low' ? 'decreased' : 'increased'}`);
-    if (rest.length) text += `, and ${rest.join(', and ')}`;
+    const part = (ds, verb) => ds.length ? `${ds.map((d) => METRICS[d.key].noun).join(' and ')} ${ds.length > 1 ? 'have' : 'has'} also ${verb}` : null;
+    const rest = [part(g.slice(1).filter((d) => d.dir === 'low'), 'decreased'), part(g.slice(1).filter((d) => d.dir === 'high'), 'increased')].filter(Boolean);
+    if (rest.length) text += `, and ${rest.join(', while ')}`;
     const healthy = g.some((d) => ['appetitePct', 'waterMl', 'weightKg'].includes(d.key)) || g.length >= 2;
     text += healthy ? '. Consider arranging a veterinary assessment.' : '. Keep observing, and talk to your vet if it continues.';
     const priority = g.length >= 3 ? 'high' : g.length === 2 ? 'elevated' : 'watch';

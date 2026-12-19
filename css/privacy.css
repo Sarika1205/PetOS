@@ -1,0 +1,23 @@
+.m-privacy .pv-promise{display:flex;gap:14px;align-items:center;padding:14px 18px;border-radius:var(--radius);background:var(--primary-soft);border:1px solid color-mix(in srgb,var(--primary) 25%,transparent)}
+.m-privacy .pv-dot{flex:none;width:12px;height:12px;border-radius:50%;background:var(--danger);box-shadow:0 0 0 4px color-mix(in srgb,var(--danger) 20%,transparent)}
+.m-privacy .pv-toggle{display:grid;grid-template-columns:36px 1fr auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.m-privacy .pv-toggle:last-child{border-bottom:0}
+.m-privacy .pv-t-icon{font-size:22px;text-align:center}
+.m-privacy .pv-t-text{display:flex;flex-direction:column;gap:2px}
+.m-privacy .pv-switch{width:48px;height:28px;border-radius:99px;border:0;padding:3px;background:var(--line);cursor:pointer;transition:background .2s;display:flex}
+.m-privacy .pv-switch span{width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.m-privacy .pv-switch.on{background:var(--ok)}
+.m-privacy .pv-switch.on span{transform:translateX(20px)}
+.m-privacy .pv-switch:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.m-privacy .pv-field{gap:6px}
+.m-privacy .pv-inv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.m-privacy .pv-inv-item{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:12px;border-radius:12px;background:var(--surface-2)}
+.m-privacy .pv-inv-icon{font-size:20px}
+.m-privacy .pv-inv-item .stat{margin:0}
+.m-privacy .pv-table-wrap{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:12px}
+.m-privacy .pv-table{width:100%;border-collapse:collapse;font-size:.92em}
+.m-privacy .pv-table th{position:sticky;top:0;background:var(--surface-2);text-align:left;font-weight:600;padding:10px 12px}
+.m-privacy .pv-table td{padding:9px 12px;border-top:1px solid var(--line);vertical-align:top}
+.m-privacy .pv-table td:first-child{white-space:nowrap}
+.m-privacy .pv-reset{gap:16px;flex-wrap:wrap}
+.m-privacy .pv-reset p{margin:0;flex:1;min-width:220px}

@@ -1,0 +1,63 @@
+/* Wellbeing module */
+.m-wellbeing { gap: 22px; }
+.m-wellbeing .wb-noscore { border-left: 4px solid var(--primary); line-height: 1.55; }
+.m-wellbeing .wb-section { display: flex; flex-direction: column; gap: 12px; }
+.m-wellbeing .wb-sec-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.m-wellbeing .wb-sec-head h2 { margin: 0; font-size: 1.25rem; }
+.m-wellbeing .wb-sec-head p { margin: 0; }
+.m-wellbeing .wb-grid { gap: 14px; }
+
+.m-wellbeing .wb-ind {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 16px 18px; display: flex; flex-direction: column; gap: 10px;
+  box-shadow: var(--shadow); transition: transform .15s ease, box-shadow .15s ease;
+}
+.m-wellbeing .wb-ind:hover { transform: translateY(-2px); }
+.m-wellbeing .wb-ind h4 { margin: 0; font-size: 1rem; display: flex; align-items: center; gap: 8px; }
+.m-wellbeing .wb-ico {
+  display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 10px;
+  background: var(--primary-soft); font-size: 1rem;
+}
+.m-wellbeing .wb-pill { white-space: nowrap; font-size: .75rem; }
+.m-wellbeing .wb-nodata { background: var(--surface-2); color: var(--muted); }
+.m-wellbeing .wb-steady { background: var(--accent-soft); color: var(--text); }
+.m-wellbeing .wb-metric { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.m-wellbeing .wb-big { font-size: 1.6rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
+.m-wellbeing .wb-spark { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.m-wellbeing .wb-sum { margin: 0; color: var(--text); line-height: 1.5; }
+
+.m-wellbeing .wb-based { border-top: 1px dashed var(--line); padding-top: 8px; font-size: .85rem; }
+.m-wellbeing .wb-based summary { cursor: pointer; color: var(--muted); font-weight: 600; list-style: none; }
+.m-wellbeing .wb-based summary::before { content: '▸ '; }
+.m-wellbeing .wb-based[open] summary::before { content: '▾ '; }
+.m-wellbeing .wb-based ul { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.m-wellbeing .wb-based li { line-height: 1.45; }
+
+.m-wellbeing .wb-sug-card { border-top: 4px solid var(--accent); }
+.m-wellbeing .wb-sug { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.m-wellbeing .wb-sug li { display: flex; gap: 12px; padding: 12px 14px; border-radius: var(--radius); background: var(--surface-2); }
+.m-wellbeing .wb-sug li p { margin: 0 0 6px; line-height: 1.5; }
+.m-wellbeing .wb-sug-ico { font-size: 1.3rem; line-height: 1.2; }
+
+.m-wellbeing .wb-bottom { gap: 18px; align-items: start; }
+.m-wellbeing .wb-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.m-wellbeing .wb-field { display: flex; flex-direction: column; gap: 4px; }
+.m-wellbeing .wb-input { display: flex; align-items: center; gap: 6px; }
+.m-wellbeing .wb-input input { width: 100%; min-width: 0; }
+.m-wellbeing .wb-check { align-items: center; gap: 8px; margin-bottom: 12px; }
+.m-wellbeing .wb-form .spread { gap: 10px; flex-wrap: wrap; }
+
+.m-wellbeing .wb-lib { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.m-wellbeing .wb-lib li {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); transition: background .2s;
+}
+.m-wellbeing .wb-lib li.done { background: var(--primary-soft); border-color: transparent; }
+.m-wellbeing .wb-lib li strong { margin-right: 8px; }
+.m-wellbeing .wb-lib li p { margin: 4px 0 0; }
+.m-wellbeing .wb-lib .btn { flex-shrink: 0; }
+
+@media (max-width: 640px) {
+  .m-wellbeing .wb-metric { flex-direction: column; align-items: flex-start; }
+  .m-wellbeing .wb-spark { align-items: flex-start; }
+}

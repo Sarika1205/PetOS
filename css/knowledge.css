@@ -1,0 +1,27 @@
+.m-knowledge .kn-pipe{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;counter-reset:s}
+.m-knowledge .kn-step{position:relative;display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line)}
+.m-knowledge .kn-step:not(:last-child)::after{content:'→';position:absolute;right:-11px;top:22px;color:var(--muted);font-size:14px}
+.m-knowledge .kn-step.is-stop{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
+.m-knowledge .kn-step-num{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--surface);box-shadow:var(--shadow);font-size:18px}
+.m-knowledge .kn-try{display:grid;grid-template-columns:1fr 120px auto;gap:10px}
+@media (max-width:640px){.m-knowledge .kn-try{grid-template-columns:1fr}.m-knowledge .kn-step::after{display:none}}
+.m-knowledge .kn-out:empty{display:none}
+.m-knowledge .kn-out h4{margin:4px 0}
+.m-knowledge .kn-score{font-variant-numeric:tabular-nums;font-weight:700;color:var(--primary)}
+.m-knowledge .kn-abstain{padding:14px 16px;border-radius:12px;background:var(--surface-2);border-left:4px solid var(--warn)}
+.m-knowledge .kn-abstain p{margin:4px 0 0}
+.m-knowledge .kn-ev{padding:12px 14px;border-radius:12px;background:var(--surface-2);border-left:4px solid var(--ok)}
+.m-knowledge .kn-ev p{margin:0 0 6px}
+.m-knowledge .kn-filters{display:grid;grid-template-columns:1fr 150px auto auto;gap:10px;align-items:center}
+@media (max-width:720px){.m-knowledge .kn-filters{grid-template-columns:1fr 1fr}}
+.m-knowledge .kn-check{display:flex;gap:6px;align-items:center;white-space:nowrap}
+.m-knowledge .kn-check input{width:auto}
+.m-knowledge .kn-lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.m-knowledge .kn-doc{display:flex;flex-direction:column;gap:6px;padding:16px;border-radius:14px;border:1px solid var(--line);background:var(--surface)}
+.m-knowledge .kn-doc.is-high{border-top:3px solid var(--danger)}
+.m-knowledge .kn-sum{margin:0;color:var(--muted)}
+.m-knowledge .kn-doc .kv{margin:4px 0 0}
+.m-knowledge .kn-safe{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.m-knowledge .kn-safe li{display:flex;flex-direction:column;gap:2px}
+.m-knowledge .kn-safe strong{color:var(--ok)}
+.m-knowledge .kn-q{gap:6px}

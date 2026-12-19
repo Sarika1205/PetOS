@@ -1,0 +1,65 @@
+/* PetOS — Sound Intelligence module */
+.m-sounds { display: flex; flex-direction: column; gap: 1.1rem; }
+.m-sounds .snd-fixed-notice {
+  position: sticky; top: .5rem; z-index: 5;
+  display: flex; gap: .75rem; align-items: flex-start;
+  padding: .85rem 1rem; border-radius: var(--radius);
+  background: var(--accent-soft); border: 1px solid var(--accent); color: var(--text);
+  box-shadow: var(--shadow);
+}
+.m-sounds .snd-ni { font-size: 1.2rem; line-height: 1; color: var(--accent); }
+
+.m-sounds .snd-capture { gap: 1rem; }
+.m-sounds .snd-mic {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .35rem;
+  padding: 1.6rem 1rem; border-radius: var(--radius); cursor: pointer; font: inherit; color: var(--text);
+  background: var(--primary-soft); border: 1.5px dashed var(--primary); transition: transform .15s, box-shadow .15s;
+}
+.m-sounds .snd-mic:hover, .m-sounds .snd-mic:focus-visible { transform: translateY(-2px); box-shadow: var(--shadow); }
+.m-sounds .snd-mic-icon {
+  width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-size: 1.6rem;
+  background: var(--surface); box-shadow: var(--shadow);
+}
+
+.m-sounds .snd-recording { border: 2px solid var(--danger); }
+.m-sounds .snd-rec { display: inline-flex; align-items: center; gap: .5rem; font-weight: 700; letter-spacing: .08em; color: var(--danger); }
+.m-sounds .snd-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--danger); animation: snd-pulse 1s ease-in-out infinite; }
+@keyframes snd-pulse { 0%, 100% { opacity: 1; box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 55%, transparent); } 50% { opacity: .55; box-shadow: 0 0 0 8px transparent; } }
+.m-sounds .snd-time { font-variant-numeric: tabular-nums; color: var(--muted); }
+.m-sounds .snd-live canvas, .m-sounds .snd-wave {
+  width: 100%; height: 90px; display: block; border-radius: calc(var(--radius) - 4px);
+  background: var(--surface-2); border: 1px solid var(--line);
+}
+.m-sounds .snd-wave { height: 120px; }
+.m-sounds .snd-level { height: 8px; }
+.m-sounds .snd-level > span { transition: width .08s linear; background: var(--danger); }
+.m-sounds .snd-audio { width: 100%; max-width: 480px; height: 36px; }
+
+.m-sounds .snd-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .75rem; }
+.m-sounds .snd-stats .stat { background: var(--surface-2); border-radius: calc(var(--radius) - 4px); padding: .7rem .8rem; }
+.m-sounds .snd-stats .stat-value { font-variant-numeric: tabular-nums; }
+
+.m-sounds .snd-field { gap: .45rem; }
+.m-sounds .snd-plain { font-size: 1.05rem; line-height: 1.55; margin: 0; }
+.m-sounds .snd-vet { border-left: 4px solid var(--warn); }
+.m-sounds .snd-bars { list-style: none; padding: 0; margin: 0; display: grid; gap: .65rem; }
+.m-sounds .snd-bars .meter > span { background: var(--accent); }
+.m-sounds .snd-bars li:first-child .meter > span { background: var(--primary); }
+.m-sounds .snd-cite { padding: .7rem .85rem; border-radius: calc(var(--radius) - 4px); background: var(--surface-2); border: 1px solid var(--line); }
+.m-sounds .snd-cite a { display: inline-block; margin-top: .25rem; }
+
+.m-sounds .snd-hist li { display: flex; flex-direction: column; gap: .45rem; transition: background .15s; }
+.m-sounds .snd-hist li.sel { background: var(--primary-soft); }
+.m-sounds .snd-cmp { display: inline-flex; align-items: center; gap: .35rem; cursor: pointer; }
+.m-sounds .snd-cmp input { margin: 0; width: auto; }
+.m-sounds .snd-example { background: var(--surface-2); color: var(--muted); border: 1px dashed var(--line); }
+.m-sounds .snd-patterns li { display: flex; flex-direction: column; gap: .25rem; }
+
+.m-sounds .snd-table-wrap { overflow-x: auto; }
+.m-sounds .snd-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.m-sounds .snd-table th, .m-sounds .snd-table td { padding: .5rem .65rem; border-bottom: 1px solid var(--line); text-align: left; }
+.m-sounds .snd-table tbody th { color: var(--muted); font-weight: 500; }
+.m-sounds .snd-table td { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 640px) { .m-sounds .snd-capture { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .m-sounds .snd-dot { animation: none; } .m-sounds .snd-mic { transition: none; } }

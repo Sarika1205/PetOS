@@ -1,0 +1,28 @@
+/* PetOS — Nutrition & food check */
+.m-nutrition { display: flex; flex-direction: column; gap: 1.25rem; }
+.m-nutrition .nu-inputs { align-items: start; }
+.m-nutrition .nu-quick { flex-wrap: nowrap; }
+.m-nutrition .nu-quick input { flex: 1; min-width: 0; }
+.m-nutrition .nu-toggle { gap: .5rem; align-items: center; cursor: pointer; padding: .45rem .8rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); font-size: .92rem; }
+.m-nutrition .nu-toggle input { width: auto; margin: 0; accent-color: var(--primary); }
+.m-nutrition .nu-eaten:has(input:checked) { border-color: var(--danger); color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--surface)); }
+.m-nutrition .nu-preview { width: 100%; max-height: 240px; object-fit: contain; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--line); }
+.m-nutrition .nu-out:empty { display: none; }
+.m-nutrition .nu-verdict h2 { margin: .25rem 0 0; font-size: 1.15rem; }
+.m-nutrition .nu-verdict .pill { font-size: 1rem; padding: .4rem .9rem; white-space: normal; }
+.m-nutrition .nu-item { border-left: 4px solid var(--line); padding-left: .85rem; }
+.m-nutrition .nu-item p { margin: .3rem 0 0; }
+.m-nutrition .nu-toxic { border-left-color: var(--danger); }
+.m-nutrition .nu-caution { border-left-color: var(--warn); }
+.m-nutrition .nu-ok { border-left-color: var(--ok); }
+.m-nutrition .nu-unknown { border-left-style: dashed; }
+.m-nutrition .nu-toxic .nu-dot { color: var(--danger); }
+.m-nutrition .nu-caution .nu-dot { color: var(--warn); }
+.m-nutrition .nu-ok .nu-dot { color: var(--ok); }
+.m-nutrition .nu-unknown .nu-dot { color: var(--muted); }
+.m-nutrition .nu-allergy { color: var(--danger); font-weight: 600; }
+.m-nutrition .nu-poison { border: 2px solid var(--danger); }
+.m-nutrition .nu-steps li { line-height: 1.5; }
+.m-nutrition .cite { margin: .4rem 0 0; }
+.m-nutrition .cite a { color: inherit; text-decoration: underline dotted; }
+@media (max-width: 640px) { .m-nutrition .nu-quick { flex-wrap: wrap; } }
