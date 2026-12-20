@@ -13,5 +13,7 @@ services:
         generateValue: true
       - key: DATABASE_URL
         sync: false
+      - key: GOOGLE_MAPS_API_KEY
+        sync: false
       - key: ALLOWED_ORIGINS
         value: https://petos-amber.vercel.app,https://sarika1205.github.io,http://localhost:8080

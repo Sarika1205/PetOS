@@ -7,8 +7,8 @@ Usage (Colab):
     !pip install -r requirements.txt            # or: pip install unsloth
     !python build_dataset.py --max-articles 2000
     !python make_sft.py
-    !python train_lora.py --data data/sft.jsonl --out out/petos-qwen2.5-1.5b-lora
-    !python eval_safety.py --adapter out/petos-qwen2.5-1.5b-lora     # MUST pass before any release
+    !python train_lora.py --data data/sft.jsonl --out out/vetbrain-qwen3-1.7b-lora
+    !python eval_safety.py --adapter out/vetbrain-qwen3-1.7b-lora     # MUST pass before any release
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import argparse
 import inspect
 import json
 
-BASE = "Qwen/Qwen2.5-1.5B-Instruct"
+BASE = "Qwen/Qwen3-1.7B"
 
 HP = dict(
     max_seq_len=2048,
@@ -35,7 +35,7 @@ def load_rows(path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="data/sft.jsonl")
-    ap.add_argument("--out", default="out/petos-qwen2.5-1.5b-lora")
+    ap.add_argument("--out", default="out/vetbrain-qwen3-1.7b-lora")
     ap.add_argument("--base", default=BASE)
     ap.add_argument("--epochs", type=float, default=HP["epochs"])
     args = ap.parse_args()
@@ -67,7 +67,7 @@ def main():
     model.print_trainable_parameters() if hasattr(model, "print_trainable_parameters") else None
 
     rows = load_rows(args.data)
-    texts = [tok.apply_chat_template(r["messages"], tokenize=False) for r in rows]
+    texts = [tok.apply_chat_template(r["messages"], tokenize=False, enable_thinking=False) for r in rows]
     ds = Dataset.from_dict({"text": texts}).train_test_split(test_size=0.03, seed=HP["seed"])
 
     from trl import SFTTrainer, SFTConfig

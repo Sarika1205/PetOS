@@ -1,35 +1,43 @@
-// PetOS shell: router, navigation, pet switcher, global ask bar.
+// PetOS shell: 5 simple tabs, pet switcher, router.
 import { store, ageOf } from './store.js';
 import { h } from './ui.js';
 
-const NAV = [
-  ['Home', [['today', 'Today', '☀️'], ['companion', 'AI Companion', '✦'], ['pets', 'My Pets', '🐾'], ['records', 'Health Records & Alerts', '💉'], ['profile', 'Pet Intelligence', '🧠']]],
-  ['Understand', [['vision', 'Vision & Body Language', '📷'], ['sounds', 'Sound Intelligence', '🔊'], ['insights', 'Long-term Insights', '📈']]],
-  ['Care', [['wellbeing', 'Wellbeing', '💚'], ['planner', 'Care Planner', '🗓'], ['nutrition', 'Nutrition & Food', '🥣'], ['coach', 'Behaviour Coach', '🎾']]],
-  ['Nearby', [['places', 'Pet Places Map', '🗺']]],
-  ['Trust', [['vets', 'Vets & Escalation', '🩺'], ['knowledge', 'Evidence Library', '📚'], ['privacy', 'Privacy & Consent', '🔒'], ['devices', 'Devices', '📡'], ['account', 'Account', '👤']]],
+// The only navigation people see. Everything else lives under "More".
+const TABS = [
+  ['today', 'Home', '🏠'],
+  ['companion', 'Ask AI', '💬'],
+  ['records', 'Health', '💉'],
+  ['places', 'Nearby', '📍'],
+  ['more', 'More', '☰'],
 ];
-const IDS = [...NAV.flatMap(([, items]) => items.map(([id]) => id)), 'auth'];
-const NO_PET_OK = ['auth', 'pets', 'account', 'places', 'knowledge'];
+// Pages reachable from "More" (highlight the More tab while on them).
+const MORE_PAGES = ['pets', 'profile', 'vision', 'sounds', 'insights', 'wellbeing', 'planner', 'nutrition', 'coach', 'vets', 'knowledge', 'privacy', 'devices', 'account'];
+const IDS = [...TABS.map(([id]) => id), ...MORE_PAGES, 'auth'];
+const NO_PET_OK = ['auth', 'pets', 'account', 'places', 'knowledge', 'more'];
 let cleanup = null;
 
 function renderNav(active) {
-  const nav = document.getElementById('nav');
-  nav.replaceChildren(...NAV.map(([group, items]) => h('div', { class: 'nav-group' },
-    h('div', { class: 'nav-label' }, group),
-    items.map(([id, label, icon]) => h('a', { href: `#/${id}`, class: `nav-item ${id === active ? 'active' : ''}`, 'aria-current': id === active ? 'page' : null },
-      h('span', { class: 'nav-icon' }, icon), label)))));
+  const current = MORE_PAGES.includes(active) ? 'more' : active;
+  const items = () => TABS.map(([id, label, icon]) => h('a', {
+    href: `#/${id}`, class: `nav-item ${id === current ? 'active' : ''}`, 'aria-current': id === current ? 'page' : null,
+  }, h('span', { class: 'nav-icon' }, icon), h('span', { class: 'nav-text' }, label)));
+  document.getElementById('nav').replaceChildren(...items());
+  document.getElementById('tabbar').replaceChildren(...items());
 }
 
 function renderSwitcher() {
-  const p = store.pet;
   const el = document.getElementById('pet-switcher');
-  if (!p) { el.replaceChildren(h('a', { class: 'btn btn-primary', href: '#/pets', style: { width: '100%' } }, '+ Add your first pet')); return; }
-  el.replaceChildren(h('div', { class: 'pet-switch' },
-    store.state.pets.map((pet) => h('button', {
-      class: `pet-chip ${pet.id === p.id ? 'active' : ''}`, title: `Switch to ${pet.name}`,
-      style: `--pet:${pet.color}`, onclick: () => { store.setPet(pet.id); route(); },
-    }, h('span', { class: 'pet-ava' }, pet.photo ? h('img', { src: pet.photo, alt: '', style: { width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' } }) : pet.avatar), h('span', {}, h('b', {}, pet.name), h('small', {}, `${pet.species} · ${ageOf(pet)}`))))));
+  const pets = store.state?.pets || [];
+  const p = store.pet;
+  if (!p) { el.replaceChildren(h('a', { class: 'btn btn-primary btn-sm', href: '#/pets' }, '+ Add your pet')); return; }
+  const ava = (pet) => h('span', { class: 'pet-ava' }, pet.photo ? h('img', { src: pet.photo, alt: '' }) : pet.avatar);
+  if (pets.length < 2) {
+    el.replaceChildren(h('a', { class: 'pet-current', href: '#/pets', title: 'My pets' }, ava(p), h('b', {}, p.name), h('small', {}, ageOf(p))));
+    return;
+  }
+  const sel = h('select', { class: 'pet-select', 'aria-label': 'Choose pet', onchange: (e) => { store.setPet(e.target.value); route(); } },
+    pets.map((pet) => h('option', { value: pet.id, selected: pet.id === p.id }, pet.name)));
+  el.replaceChildren(h('div', { class: 'pet-current' }, ava(p), sel));
 }
 
 async function route() {
@@ -40,7 +48,6 @@ async function route() {
   document.body.classList.toggle('auth-mode', page === 'auth');
   renderNav(page); renderSwitcher();
   import('./alerts.js').then((m) => m.mountBell?.(document.getElementById('alerts-bell'))).catch(() => {});
-  document.body.classList.remove('nav-open');
   if (typeof cleanup === 'function') { try { cleanup(); } catch {} } cleanup = null;
   const main = document.getElementById('main');
   const root = h('div', { class: `page m-${page}` });
@@ -50,19 +57,12 @@ async function route() {
     cleanup = await mod.default(root, { store, navigate: (hash) => { location.hash = hash; } });
   } catch (err) {
     console.error(err);
-    root.replaceChildren(h('div', { class: 'card empty' }, h('h2', {}, 'This module is still being prepared'), h('p', { class: 'muted' }, String(err.message || err))));
+    root.replaceChildren(h('div', { class: 'card empty' }, h('h2', {}, 'Something went wrong'), h('p', { class: 'muted' }, String(err.message || err)), h('a', { class: 'btn', href: '#/today' }, 'Go home')));
   }
+  if (MORE_PAGES.includes(page)) root.prepend(h('a', { class: 'back-link', href: '#/more' }, '← More'));
   main.focus({ preventScroll: true }); window.scrollTo(0, 0);
 }
 
-document.getElementById('ask-form').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const q = document.getElementById('ask-input').value.trim(); if (!q) return;
-  sessionStorage.setItem('petos.pendingAsk', q);
-  document.getElementById('ask-input').value = '';
-  if (location.hash === '#/companion') route(); else location.hash = '#/companion';
-});
-document.getElementById('menu-btn').addEventListener('click', () => document.body.classList.toggle('nav-open'));
 window.addEventListener('hashchange', route);
 route();
 import('./sync.js').then((m) => m.startSync()).catch(() => {});

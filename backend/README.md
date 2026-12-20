@@ -31,6 +31,7 @@ Limits: login 10 attempts / 15 min / IP, register 10 / 15 min / IP, ask 60 / 10 
 | `JWT_SECRET` | token signing secret (render.yaml generates it). If unset, a random one is used and tokens die on restart. |
 | `DATABASE_URL` | Postgres connection string. If unset, data goes to `backend/data/db.json`, which is **wiped on every Render free restart/redeploy**. |
 | `ALLOWED_ORIGINS` | comma-separated CORS origins, or `*` |
+| `GOOGLE_MAPS_API_KEY` | optional. Enables Google Places results (ratings, phones, open-now) in **Nearby**. In Google Cloud: enable "Places API (New)", restrict the key to that API, and set a daily quota cap so you stay in the free monthly allowance. Results are cached 6 h. |
 
 Tables (`users`, `user_data`) are created automatically on boot.
 

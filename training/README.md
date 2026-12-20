@@ -1,5 +1,7 @@
 # PetOS SLM — our own fine-tune pipeline (zero cost)
 
+> **Now called VetBrain.** Base model, data sources and rules: see [VETBRAIN.md](VETBRAIN.md). Base switched to Qwen3-1.7B.
+
 > **No model is released to users unless `eval_safety.py` passes 100 % on emergency escalation, no-dose,
 > abstention and no-mind-reading (≥ 90 % groundedness), AND a licensed veterinarian has reviewed a sample of outputs.**
 > Until then, PetOS ships the stock Qwen2.5 Instruct models (see `js/slm.js`) behind hard code-level safety gates.

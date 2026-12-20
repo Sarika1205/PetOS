@@ -1,26 +1,40 @@
-// PetOS — Pet Places Near You. Zero cost: Leaflet + OpenStreetMap tiles, Nominatim geocoding,
-// Overpass API for listings, and Google's public keyless embed for a fallback search. No API keys.
+// PetOS — Nearby: vets, pet medicines, pet shops, grooming, boarding.
+// 1. Asks for the user's location first (no default city — never shows another city's places).
+// 2. Searches several sources at once and merges them:
+//    • OpenStreetMap (Overpass) — free, always on
+//    • Google Places — via our backend, when GOOGLE_MAPS_API_KEY is set (ratings, phones, open-now)
+// 3. Results are strictly limited to a radius around the user and grow 5 → 10 → 20 → 35 km only if too few.
+// 4. Sites without a public API (Justdial, Sulekha…) are offered as one-tap searches for the user's own town.
 import { store } from '../store.js';
-import { h, card, pageHeader, toast } from '../ui.js';
+import { h, toast } from '../ui.js';
+import { API_BASE } from '../api.js';
 
 const LEAFLET_CSS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
 const LEAFLET_JS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
-const DEFAULT_CENTER = { lat: 13.0827, lng: 80.2707, label: 'Chennai' };
-const RADII = [2, 5, 10, 20];
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+const STEPS = [5, 10, 20, 35];
+const ENOUGH = 6;
+const LOC_KEY = 'petos.loc';
 
+// OpenStreetMap filters use exact tags only (name-regex searches time out on the free servers).
 const CATS = [
-  { id: 'vet', label: 'Vets & clinics', emoji: '🩺', filters: ['["amenity"="veterinary"]'] },
-  { id: 'shop', label: 'Pet shops & food', emoji: '🛒', filters: ['["shop"="pet"]', '["shop"="pet_food"]'] },
-  { id: 'groom', label: 'Grooming', emoji: '✂️', filters: ['["shop"="pet_grooming"]'] },
-  { id: 'board', label: 'Boarding & daycare', emoji: '🏠', filters: ['["amenity"="animal_boarding"]'] },
-  { id: 'shelter', label: 'Shelters & adoption', emoji: '❤️', filters: ['["amenity"="animal_shelter"]'] },
-  { id: 'park', label: 'Dog parks', emoji: '🌳', filters: ['["leisure"="dog_park"]'] },
-  { id: 'friendly', label: 'Pet-friendly', emoji: '🐾', filters: ['["pets"="yes"]', '["dog"="yes"]'] },
+  { id: 'vet', label: 'Vets & clinics', emoji: '🩺', words: 'veterinary hospital',
+    photon: [['amenity:veterinary', 'veterinary'], ['healthcare:veterinary', 'veterinary']],
+    osm: ['["amenity"="veterinary"]', '["healthcare"="veterinary"]'] },
+  { id: 'meds', label: 'Pet medicines', emoji: '💊', words: 'veterinary medical store',
+    photon: [['amenity:pharmacy', 'veterinary'], ['amenity:pharmacy', 'pet'], ['shop:pet', 'pet'], ['amenity:veterinary', 'veterinary']],
+    osm: ['["amenity"="pharmacy"]["name"~"vet|pet|animal",i]', '["shop"="pet"]', '["amenity"="veterinary"]'] },
+  { id: 'shop', label: 'Pet shops & food', emoji: '🛒', words: 'pet shop',
+    photon: [['shop:pet', 'pet'], ['shop:pet_food', 'pet food']],
+    osm: ['["shop"="pet"]', '["shop"="pet_food"]'] },
+  { id: 'groom', label: 'Grooming', emoji: '✂️', words: 'pet grooming',
+    photon: [['shop:pet_grooming', 'grooming'], ['shop:pet', 'grooming']],
+    osm: ['["shop"="pet_grooming"]', '["shop"="pet"]["service:grooming"]'] },
+  { id: 'board', label: 'Boarding', emoji: '🏠', words: 'pet boarding',
+    photon: [['amenity:animal_boarding', 'boarding']],
+    osm: ['["amenity"="animal_boarding"]'] },
 ];
 const CAT = Object.fromEntries(CATS.map((c) => [c.id, c]));
-
-const GQUICK = ['vet near me', '24 hour emergency vet', 'pet shop', 'pet food store', 'pet groomer'];
 
 // ---------- helpers ----------
 let leafletPromise = null;
@@ -28,380 +42,350 @@ function loadLeaflet() {
   if (window.L) return Promise.resolve(window.L);
   if (leafletPromise) return leafletPromise;
   leafletPromise = new Promise((resolve, reject) => {
-    if (!document.querySelector(`link[href="${LEAFLET_CSS}"]`)) {
-      document.head.append(h('link', { rel: 'stylesheet', href: LEAFLET_CSS, crossorigin: '' }));
-    }
+    if (!document.querySelector(`link[href="${LEAFLET_CSS}"]`)) document.head.append(h('link', { rel: 'stylesheet', href: LEAFLET_CSS, crossorigin: '' }));
     let s = document.querySelector(`script[src="${LEAFLET_JS}"]`);
     if (!s) { s = h('script', { src: LEAFLET_JS, crossorigin: '' }); document.head.append(s); }
     s.addEventListener('load', () => resolve(window.L));
-    s.addEventListener('error', () => { leafletPromise = null; reject(new Error('Could not load the map library')); });
+    s.addEventListener('error', () => { leafletPromise = null; reject(new Error('map failed')); });
   });
   return leafletPromise;
 }
-
 function distKm(a, b) {
-  const R = 6371, toR = (d) => (d * Math.PI) / 180;
-  const dLat = toR(b.lat - a.lat), dLng = toR(b.lng - a.lng);
-  const x = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLng / 2) ** 2;
+  const R = 6371, r = (d) => (d * Math.PI) / 180, dLa = r(b.lat - a.lat), dLo = r(b.lng - a.lng);
+  const x = Math.sin(dLa / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLo / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(x));
 }
-
-function catOf(tags) {
-  if (tags.amenity === 'veterinary') return 'vet';
-  if (tags.shop === 'pet' || tags.shop === 'pet_food') return 'shop';
-  if (tags.shop === 'pet_grooming') return 'groom';
-  if (tags.amenity === 'animal_boarding') return 'board';
-  if (tags.amenity === 'animal_shelter') return 'shelter';
-  if (tags.leisure === 'dog_park') return 'park';
-  return 'friendly';
-}
+const is247 = (oh) => !!oh && /24\s*\/\s*7|24x7|24 hours|00:00\s*-\s*24:00|open 24/i.test(oh);
+const cleanPhone = (p) => String(p || '').split(/[;,]/)[0].trim();
+const safeUrl = (u) => { if (!u) return null; try { return new URL(/^https?:\/\//i.test(u) ? u : 'https://' + u).href; } catch { return null; } };
+const dirUrl = (p) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
+const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\b(the|dr|clinic|hospital|pet|pets|veterinary|vet|and|care|centre|center)\b/g, '').replace(/\s+/g, ' ').trim();
+const fmtKm = (d) => (d < 1 ? `${Math.round(d * 1000)} m` : `${d.toFixed(1)} km`);
 
 function addressOf(t) {
   if (t['addr:full']) return t['addr:full'];
-  const parts = [[t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' '), t['addr:suburb'] || t['addr:neighbourhood'], t['addr:city'], t['addr:postcode']].filter(Boolean);
-  return parts.join(', ');
+  return [[t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' '), t['addr:suburb'] || t['addr:neighbourhood'], t['addr:city'], t['addr:postcode']].filter(Boolean).join(', ');
 }
 
-const is247 = (oh) => !!oh && /24\s*\/\s*7|24x7|00:00\s*-\s*24:00/i.test(oh);
-const cleanPhone = (p) => String(p || '').split(/[;,]/)[0].trim();
-const safeUrl = (u) => { if (!u) return null; const s = /^https?:\/\//i.test(u) ? u : 'https://' + u; try { return new URL(s).href; } catch { return null; } };
-const dirUrl = (p) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
-const gmapsUrl = (p) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.name} ${p.lat},${p.lng}`)}`;
-
-function buildQuery(cats, center, km) {
+async function overpass(cat, c, km, signal) {
   const r = Math.round(km * 1000);
-  const lines = [];
-  for (const id of cats) for (const f of CAT[id].filters) {
-    lines.push(`node${f}(around:${r},${center.lat},${center.lng});`);
-    lines.push(`way${f}(around:${r},${center.lat},${center.lng});`);
-  }
-  return `[out:json][timeout:25];(${lines.join('')});out center tags 300;`;
-}
-
-async function overpass(query, signal) {
+  const q = `[out:json][timeout:25];(${CAT[cat].osm.map((f) => `nwr${f}(around:${r},${c.lat},${c.lng});`).join('')});out center tags 200;`;
   let lastErr;
   for (const url of OVERPASS) {
     try {
-      const res = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal });
-      if (res.status === 429 || res.status === 504) { lastErr = new Error(res.status === 429 ? 'The free map data server is busy (rate limit).' : 'The map data server timed out.'); continue; }
-      if (!res.ok) { lastErr = new Error(`Map data server error (${res.status}).`); continue; }
-      return await res.json();
-    } catch (e) {
-      if (e.name === 'AbortError') throw e;
-      lastErr = new Error('Could not reach the map data server.');
-    }
+      const res = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : signal });
+      if (!res.ok) { lastErr = new Error(`osm ${res.status}`); continue; }
+      const data = await res.json();
+      return (data.elements || []).map((e) => {
+        const t = e.tags || {};
+        const lat = e.lat ?? e.center?.lat, lng = e.lon ?? e.center?.lon;
+        if (lat == null || !t.name) return null; // unnamed entries aren't useful to call or visit
+        return { id: `osm/${e.type}/${e.id}`, source: 'osm', name: t.name, lat, lng, address: addressOf(t),
+          phone: cleanPhone(t.phone || t['contact:phone'] || t['contact:mobile']), hoursText: t.opening_hours || '',
+          website: t.website || t['contact:website'] || '', rating: null, reviews: 0, openNow: null };
+      }).filter(Boolean);
+    } catch (e) { if (signal.aborted) throw e; lastErr = e; }
   }
-  throw lastErr || new Error('Map data unavailable.');
+  throw lastErr || new Error('osm unavailable');
 }
 
+// Photon (komoot) — fast OSM search with CORS; a reliable fallback when Overpass is overloaded.
+async function photon(cat, c, km, signal) {
+  const dLat = km / 111, dLng = km / (111 * Math.cos((c.lat * Math.PI) / 180));
+  const bbox = [c.lng - dLng, c.lat - dLat, c.lng + dLng, c.lat + dLat].map((x) => x.toFixed(4)).join(',');
+  const T = { N: 'node', W: 'way', R: 'relation' };
+  const lists = await Promise.all(CAT[cat].photon.map(async ([tag, q]) => {
+    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=50&osm_tag=${tag}&bbox=${bbox}`, { signal });
+    if (!r.ok) throw new Error(`photon ${r.status}`);
+    return ((await r.json()).features || []).map((f) => {
+      const pr = f.properties || {};
+      if (!pr.name) return null;
+      if (cat === 'meds' && tag === 'amenity:pharmacy' && !/vet|pet|animal/i.test(pr.name)) return null;
+      return { id: `osm/${T[pr.osm_type] || pr.osm_type}/${pr.osm_id}`, source: 'osm', name: pr.name, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0],
+        address: [[pr.housenumber, pr.street].filter(Boolean).join(' '), pr.district || pr.locality, pr.city, pr.postcode].filter(Boolean).join(', '),
+        phone: '', hoursText: '', website: '', rating: null, reviews: 0, openNow: null };
+    }).filter(Boolean);
+  }));
+  return lists.flat();
+}
+
+async function google(cat, c, km, signal) {
+  let r;
+  try { r = await fetch(`${API_BASE}/api/places?cat=${cat}&lat=${c.lat.toFixed(4)}&lng=${c.lng.toFixed(4)}&km=${km}`, { signal: AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(45000)]) : signal }); }
+  catch (e) { if (signal.aborted) throw e; return null; } // backend asleep/unreachable → just skip Google
+  if (r.status === 404) return null; // older backend without /api/places
+  if (!r.ok) throw new Error(`google ${r.status}`);
+  const d = await r.json();
+  if (!d.configured) return null;
+  return d.places;
+}
+
+// Merge the same business found in two sources (same-ish name within 200 m).
+function merge(lists, center, km) {
+  const out = [];
+  for (const p of lists.flat()) {
+    p.dist = distKm(center, p);
+    if (p.dist > km) continue;
+    const n = norm(p.name);
+    const twin = out.find((o) => o.id === p.id || distKm(o, p) < 0.2 && (norm(o.name) === n || (n && norm(o.name).includes(n)) || (norm(o.name) && n.includes(norm(o.name)))));
+    if (!twin) { out.push({ ...p, sources: [p.source] }); continue; }
+    if (!twin.sources.includes(p.source)) twin.sources.push(p.source);
+    for (const k of ['phone', 'address', 'website', 'hoursText', 'mapsUrl']) if (!twin[k] && p[k]) twin[k] = p[k];
+    if (p.rating != null) { twin.rating = p.rating; twin.reviews = p.reviews; }
+    if (p.openNow != null) twin.openNow = p.openNow;
+    if (p.hours?.length) twin.hours = p.hours;
+  }
+  return out;
+}
+
+// "Best" = well-reviewed AND close. Unrated places rank by distance after rated ones.
+const score = (p) => (p.rating ? p.rating * Math.log10((p.reviews || 0) + 10) : 0) / (1 + p.dist / 6);
+const open247 = (p) => is247(p.hoursText) || ((p.hours || []).length > 0 && p.hours.every((d) => /24 hours/i.test(d)));
+
 // ---------- module ----------
-export default function render(root, ctx) {
-  root.classList.add('m-places');
+export default function render(root) {
   const st = store.state;
   if (!Array.isArray(st.favPlaces)) st.favPlaces = [];
   const pet = store.pet;
+  const emergencyMode = /emergency=1/.test(location.hash);
 
-  const S = {
-    center: { ...DEFAULT_CENTER },
-    radius: 5,
-    cats: new Set(['vet', 'shop']),
-    places: [],
-    only247: false,
-    tab: 'osm',
-  };
-  let map = null, L = null, layer = null, centerMarker = null, radiusCircle = null, ctrl = null, disposed = false;
-  const markers = new Map();
+  const S = { center: null, cat: 'vet', km: STEPS[0], places: [], sort: emergencyMode ? 'open' : 'near', googleOn: null };
+  let map = null, L = null, layer = null, meMarker = null, circle = null, ctrl = null, disposed = false;
 
-  // ---- header + emergency ----
-  root.append(pageHeader('Pet Places Near You', 'Vets, pet shops, groomers, boarding, shelters and dog parks around you — free, no account or API key needed.'));
-
+  // ---- top: emergency strip ----
   const vetPhone = cleanPhone(pet?.vet?.phone);
-  const emergency = h('section', { class: 'emergency pl-emergency' },
-    h('div', { class: 'pl-em-text' },
-      h('strong', {}, '🚨 Emergency? Call the nearest 24×7 vet'),
-      h('div', { class: 'small' }, 'Breathing trouble, collapse, seizures, heavy bleeding, suspected poisoning or bloat cannot wait — call ahead and go now.')),
-    h('div', { class: 'row' },
-      vetPhone ? h('a', { class: 'btn btn-danger', href: `tel:${vetPhone}` }, `📞 Call ${pet.name}'s vet${pet.vet?.name ? ' (' + pet.vet.name + ')' : ''}`) : null,
-      h('button', { class: 'btn', onclick: () => { S.only247 = true; S.cats.add('vet'); syncChips(); search(); } }, 'Show 24×7 vets near me'),
-      h('button', { class: 'btn btn-ghost', onclick: () => { setTab('google'); gSearch('24 hour emergency vet'); } }, 'Search Google Maps')));
-  root.append(emergency);
-
-  // ---- tabs ----
-  const tabOsm = h('button', { class: 'tab active', onclick: () => setTab('osm') }, '🗺 Map & list (OpenStreetMap)');
-  const tabG = h('button', { class: 'tab', onclick: () => setTab('google') }, '🔎 Google Maps search');
-  root.append(h('div', { class: 'tabs pl-tabs' }, tabOsm, tabG));
-
-  // ---- location controls ----
-  const locLabel = h('span', { class: 'pill' }, `📍 ${S.center.label}`);
-  const qInput = h('input', { type: 'search', placeholder: 'Search a city or area, e.g. Anna Nagar, Chennai', 'aria-label': 'City or area' });
-  const locForm = h('form', { class: 'pl-search', onsubmit: (e) => { e.preventDefault(); geocode(qInput.value); } },
-    qInput, h('button', { class: 'btn', type: 'submit' }, 'Search area'));
-  const geoBtn = h('button', { class: 'btn btn-primary', onclick: useMyLocation }, '📍 Use my location');
-  const radiusSel = h('select', { 'aria-label': 'Radius', onchange: (e) => { S.radius = +e.target.value; search(); } },
-    RADII.map((r) => h('option', { value: r, selected: r === S.radius }, `${r} km`)));
-
-  const chipEls = CATS.map((c) => h('button', {
-    class: 'chip', type: 'button', 'data-id': c.id,
-    onclick: () => { S.cats.has(c.id) ? S.cats.delete(c.id) : S.cats.add(c.id); syncChips(); search(); },
-  }, `${c.emoji} ${c.label}`));
-  const only247Chip = h('button', { class: 'chip', type: 'button', onclick: () => { S.only247 = !S.only247; syncChips(); renderList(); } }, '🕐 Open 24×7 only');
-  function syncChips() {
-    chipEls.forEach((el) => el.classList.toggle('active', S.cats.has(el.dataset.id)));
-    only247Chip.classList.toggle('active', S.only247);
+  if (emergencyMode) {
+    root.append(h('section', { class: 'emergency nb-em' },
+      h('div', {}, h('strong', {}, '🚨 Emergency: call a vet now and go.'),
+        h('div', { class: 'small' }, 'Trouble breathing, collapse, seizures, heavy bleeding, poisoning, swollen belly, can\'t pee — do not wait. Call ahead so they are ready.')),
+      h('div', { class: 'row' },
+        vetPhone ? h('a', { class: 'btn btn-danger', href: `tel:${vetPhone}` }, `📞 Call ${pet.vet?.name || 'my vet'}`) : null)));
   }
-  syncChips();
 
-  const status = h('div', { class: 'small muted pl-status', role: 'status' });
-  const mapEl = h('div', { class: 'pl-map', 'aria-label': 'Map of pet places' });
-  const listEl = h('ul', { class: 'list pl-list' });
-  const countEl = h('span', { class: 'muted small' });
+  root.append(h('h1', {}, emergencyMode ? 'Nearest vets' : 'Nearby'));
+
+  // ---- location bar ----
+  const locText = h('b', {}, 'Location not set');
+  const areaInput = h('input', { type: 'search', placeholder: 'Type your area, e.g. Mathigiri, Hosur', 'aria-label': 'Your area' });
+  const locBar = h('div', { class: 'nb-loc card' },
+    h('div', { class: 'nb-loc-now' }, '📍 ', locText),
+    h('div', { class: 'nb-loc-actions' },
+      h('button', { class: 'btn btn-primary', onclick: useMyLocation }, 'Use my location'),
+      h('form', { class: 'nb-area', onsubmit: (e) => { e.preventDefault(); geocode(areaInput.value); } }, areaInput, h('button', { class: 'btn', type: 'submit' }, 'Go'))));
+  root.append(locBar);
+
+  // ---- category chips ----
+  const chips = CATS.map((c) => h('button', { class: 'chip nb-chip', type: 'button', 'data-id': c.id, onclick: () => { S.cat = c.id; syncChips(); search(); } }, `${c.emoji} ${c.label}`));
+  const syncChips = () => chips.forEach((el) => el.classList.toggle('active', el.dataset.id === S.cat));
+  if (emergencyMode) S.cat = 'vet';
+  syncChips();
+  root.append(h('div', { class: 'nb-chips' }, chips));
+
+  // ---- results ----
+  const status = h('div', { class: 'nb-status small muted', role: 'status' });
+  const sortSel = h('select', { class: 'nb-sort', 'aria-label': 'Sort', onchange: (e) => { S.sort = e.target.value; renderList(); } },
+    [['near', 'Nearest first'], ['best', 'Best rated nearby'], ['open', 'Open now / 24×7 first']].map(([v, t]) => h('option', { value: v, selected: v === S.sort }, t)));
+  const listEl = h('ul', { class: 'nb-list' });
+  const mapEl = h('div', { class: 'nb-map', 'aria-label': 'Map' });
+  const alsoEl = h('div', { class: 'nb-also' });
   const favEl = h('div', {});
 
-  const osmPane = h('div', { class: 'stack pl-pane' },
-    card(null, h('div', { class: 'stack' },
-      h('div', { class: 'row pl-controls' }, geoBtn, locForm, h('label', { class: 'row pl-radius' }, 'Radius ', radiusSel), locLabel),
-      h('p', { class: 'small muted' }, 'Location is used only in your browser to find nearby places; it is not saved or sent to PetOS servers. Searches go to OpenStreetMap services.'),
-      h('div', { class: 'row pl-chips' }, chipEls, only247Chip),
-      status)),
-    h('div', { class: 'pl-layout' },
-      h('div', { class: 'card pl-map-card' }, mapEl,
-        h('p', { class: 'small muted pl-note' }, 'ℹ️ Listings come from OpenStreetMap community data and may be incomplete; call ahead.')),
-      h('div', { class: 'card pl-list-card' },
-        h('header', { class: 'card-head' }, h('h3', {}, 'Nearby'), countEl),
-        listEl)),
-    card('⭐ Favourites', favEl));
-
-  // ---- Google embed pane ----
-  const gArea = h('input', { type: 'text', placeholder: 'Area (defaults to current map area)', 'aria-label': 'Area' });
-  const gWhat = h('input', { type: 'text', placeholder: 'What? e.g. vet, pet shop', value: 'vet' , 'aria-label': 'What to search' });
-  const gFrame = h('iframe', { class: 'pl-gframe', title: 'Google Maps search', loading: 'lazy', referrerpolicy: 'no-referrer-when-downgrade', allowfullscreen: true });
-  function gSearch(what) {
-    if (what) gWhat.value = what;
-    const area = gArea.value.trim() || S.center.label || `${S.center.lat},${S.center.lng}`;
-    const q = `${gWhat.value.trim() || 'vet'} near ${area}`;
-    gFrame.src = `https://maps.google.com/maps?q=${encodeURIComponent(q)}&output=embed`;
-  }
-  const googlePane = h('div', { class: 'stack pl-pane', hidden: true },
-    card(null, h('div', { class: 'stack' },
-      h('form', { class: 'row pl-search', onsubmit: (e) => { e.preventDefault(); gSearch(); } }, gWhat, gArea, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Search')),
-      h('div', { class: 'row' }, GQUICK.map((q) => h('button', { class: 'chip', type: 'button', onclick: () => gSearch(q) }, q))),
-      h('p', { class: 'small muted' }, 'This uses Google\'s public Maps embed (no API key). Results, ratings and opening hours come from Google; PetOS does not check them — call ahead.'))),
-    h('div', { class: 'card pl-gwrap' }, gFrame));
-
-  root.append(osmPane, googlePane);
-
-  function setTab(t) {
-    S.tab = t;
-    tabOsm.classList.toggle('active', t === 'osm');
-    tabG.classList.toggle('active', t === 'google');
-    osmPane.hidden = t !== 'osm';
-    googlePane.hidden = t !== 'google';
-    if (t === 'google' && !gFrame.src) gSearch();
-    if (t === 'osm' && map) setTimeout(() => map.invalidateSize(), 50);
-  }
+  root.append(
+    h('div', { class: 'nb-layout' },
+      h('div', { class: 'nb-col-list' }, h('div', { class: 'spread nb-head' }, status, sortSel), listEl),
+      h('div', { class: 'nb-col-map' }, h('div', { class: 'card nb-map-card' }, mapEl))),
+    alsoEl,
+    h('details', { class: 'card nb-favs' }, h('summary', {}, '⭐ Saved places'), favEl),
+    h('p', { class: 'small muted' }, 'Your location stays in this browser. Details can change — call before you go. Data: © OpenStreetMap contributors and Google (when enabled).'));
 
   // ---- favourites ----
   const isFav = (p) => st.favPlaces.some((f) => f.id === p.id);
   function toggleFav(p) {
     if (isFav(p)) st.favPlaces = st.favPlaces.filter((f) => f.id !== p.id);
-    else st.favPlaces.unshift({ id: p.id, name: p.name, cat: p.cat, lat: p.lat, lng: p.lng, address: p.address, phone: p.phone, opening_hours: p.opening_hours, website: p.website, savedAt: new Date().toISOString() });
-    store.save();
-    toast(isFav(p) ? `Saved ${p.name} to favourites` : `Removed ${p.name} from favourites`);
+    else st.favPlaces.unshift({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, address: p.address, phone: p.phone, hoursText: p.hoursText, website: p.website, rating: p.rating, reviews: p.reviews, sources: p.sources, savedAt: new Date().toISOString() });
+    store.save(); toast(isFav(p) ? `Saved ${p.name}` : `Removed ${p.name}`);
     renderFavs(); renderList();
   }
   function renderFavs() {
-    favEl.replaceChildren();
-    if (!st.favPlaces.length) { favEl.append(h('p', { class: 'empty muted' }, 'No favourites yet. Tap ☆ on any place to save your vet, groomer or pet shop here.')); return; }
-    favEl.append(h('ul', { class: 'list pl-list' }, st.favPlaces.map((p) => placeItem({ ...p, dist: distKm(S.center, p) }, true))));
+    favEl.replaceChildren(st.favPlaces.length
+      ? h('ul', { class: 'nb-list' }, st.favPlaces.map((p) => item({ ...p, dist: S.center ? distKm(S.center, p) : NaN })))
+      : h('p', { class: 'muted' }, 'Tap ☆ on a place to save your vet or pet shop here.'));
   }
 
   // ---- list ----
-  function placeItem(p, inFav = false) {
-    const c = CAT[p.cat] || CAT.friendly;
+  function sorted() {
+    const arr = [...S.places];
+    if (S.sort === 'best') arr.sort((a, b) => score(b) - score(a) || a.dist - b.dist);
+    else if (S.sort === 'open') arr.sort((a, b) => (+(b.openNow === true || open247(b)) - +(a.openNow === true || open247(a))) || a.dist - b.dist);
+    else arr.sort((a, b) => a.dist - b.dist);
+    return arr;
+  }
+  function item(p) {
     const phone = cleanPhone(p.phone);
     const web = safeUrl(p.website);
-    return h('li', { class: 'pl-item', tabindex: 0, onclick: (e) => { if (e.target.closest('a,button')) return; focusPlace(p); }, onkeydown: (e) => { if (e.key === 'Enter' && !e.target.closest('a,button')) focusPlace(p); } },
+    const badges = [
+      open247(p) ? h('span', { class: 'pill pill-ok' }, '24×7') : p.openNow === true ? h('span', { class: 'pill pill-ok' }, 'Open now') : p.openNow === false ? h('span', { class: 'pill' }, 'Closed now') : null,
+      p.rating ? h('span', { class: 'nb-rating' }, `★ ${p.rating.toFixed(1)}`, h('small', {}, ` (${p.reviews})`)) : null,
+    ];
+    return h('li', { class: 'nb-item' },
       h('div', { class: 'spread' },
-        h('div', {},
-          h('div', { class: 'pl-name' }, `${c.emoji} ${p.name}`),
-          h('div', { class: 'small muted' }, c.label, Number.isFinite(p.dist) ? ` · ${p.dist.toFixed(1)} km` : '', is247(p.opening_hours) ? ' · ' : '', is247(p.opening_hours) ? h('span', { class: 'pill pill-ok' }, '24×7') : null)),
-        h('button', { class: 'btn btn-icon btn-ghost', title: isFav(p) ? 'Remove favourite' : 'Save favourite', 'aria-label': 'Toggle favourite', onclick: () => toggleFav(p) }, isFav(p) ? '★' : '☆')),
-      p.address ? h('div', { class: 'small' }, '📍 ', p.address) : null,
-      p.opening_hours ? h('div', { class: 'small' }, '🕐 ', p.opening_hours) : null,
-      phone ? h('div', { class: 'small' }, '📞 ', phone) : null,
-      h('div', { class: 'row pl-actions' },
-        h('a', { class: 'btn btn-sm btn-primary', href: dirUrl(p), target: '_blank', rel: 'noopener' }, 'Directions'),
-        h('a', { class: 'btn btn-sm', href: gmapsUrl(p), target: '_blank', rel: 'noopener' }, 'Open in Google Maps'),
-        phone ? h('a', { class: 'btn btn-sm', href: `tel:${phone}` }, 'Call') : null,
-        web ? h('a', { class: 'btn btn-sm btn-ghost', href: web, target: '_blank', rel: 'noopener' }, 'Website') : null),
-      inFav ? h('div', { class: 'small muted' }, 'Saved favourite — details may have changed; call ahead.') : null);
+        h('button', { class: 'nb-name', onclick: () => focus(p) }, p.name),
+        h('button', { class: 'btn-icon', title: 'Save', 'aria-label': isFav(p) ? 'Remove from saved' : 'Save', onclick: () => toggleFav(p) }, isFav(p) ? '★' : '☆')),
+      h('div', { class: 'nb-meta small' }, Number.isFinite(p.dist) ? h('b', {}, fmtKm(p.dist)) : null, ...badges),
+      p.address ? h('div', { class: 'small muted' }, p.address) : null,
+      h('div', { class: 'nb-actions' },
+        phone ? h('a', { class: 'btn btn-sm btn-primary', href: `tel:${phone}` }, '📞 Call') : null,
+        h('a', { class: 'btn btn-sm', href: dirUrl(p), target: '_blank', rel: 'noopener' }, '🧭 Directions'),
+        p.mapsUrl ? h('a', { class: 'btn btn-sm btn-ghost', href: p.mapsUrl, target: '_blank', rel: 'noopener' }, 'Reviews') : null,
+        web ? h('a', { class: 'btn btn-sm btn-ghost', href: web, target: '_blank', rel: 'noopener' }, 'Website') : null));
   }
-
-  function visiblePlaces() {
-    return S.places.filter((p) => !S.only247 || is247(p.opening_hours));
-  }
-
   function renderList() {
-    listEl.replaceChildren();
-    const vis = visiblePlaces();
-    countEl.textContent = `${vis.length} place${vis.length === 1 ? '' : 's'}`;
-    if (!vis.length) {
-      listEl.append(h('li', { class: 'empty muted' },
-        S.places.length && S.only247 ? 'No places here are tagged as open 24×7 in OpenStreetMap. Try a bigger radius, or the Google Maps search tab.' :
-          'Nothing found yet. Try a bigger radius, more categories, another area — or the Google Maps search tab.'));
-    } else listEl.append(vis.map((p) => placeItem(p)));
-    renderMarkers(vis);
+    const arr = sorted();
+    listEl.replaceChildren(...(arr.length ? arr.map(item) : [h('li', { class: 'nb-empty muted' }, S.center ? 'No listings found nearby on the map services. Try the other sites below — many local shops are only listed there.' : '')]));
+    renderMarkers(arr);
   }
 
-  function popupHtml(p) {
-    const c = CAT[p.cat] || CAT.friendly;
-    const div = h('div', { class: 'pl-popup' },
-      h('strong', {}, `${c.emoji} ${p.name}`), h('br'),
-      h('span', { class: 'small' }, c.label, Number.isFinite(p.dist) ? ` · ${p.dist.toFixed(1)} km` : ''),
-      p.address ? h('div', { class: 'small' }, p.address) : null,
-      p.opening_hours ? h('div', { class: 'small' }, '🕐 ', p.opening_hours) : null,
-      h('div', { class: 'small' },
-        h('a', { href: dirUrl(p), target: '_blank', rel: 'noopener' }, 'Directions'), ' · ',
-        cleanPhone(p.phone) ? h('a', { href: `tel:${cleanPhone(p.phone)}` }, 'Call') : null,
-        cleanPhone(p.phone) ? ' · ' : null,
-        h('a', { href: gmapsUrl(p), target: '_blank', rel: 'noopener' }, 'Google Maps')));
-    return div;
+  // ---- "also check" (sites with no public API) ----
+  function renderAlso(town) {
+    const c = CAT[S.cat];
+    const t = town || '';
+    const g = (q) => `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+    const links = [
+      ['Google Maps', `https://www.google.com/maps/search/${encodeURIComponent(c.words)}/@${S.center.lat},${S.center.lng},14z`],
+      ['Justdial', g(`site:justdial.com ${c.words} ${t}`)],
+      ['Sulekha', g(`site:sulekha.com ${c.words} ${t}`)],
+      ['IndiaMART', g(`site:indiamart.com ${c.words} ${t}`)],
+    ];
+    if (S.cat === 'meds') links.push(['Online pet pharmacies', g(`buy veterinary medicine online India delivery ${t}`)]);
+    // No Google key on the server → show Google's free keyless embed so Google listings are still visible.
+    const embed = S.googleOn === true ? null : h('iframe', { class: 'nb-gframe', title: 'Google Maps results', loading: 'lazy', referrerpolicy: 'no-referrer-when-downgrade',
+      src: `https://www.google.com/maps/embed?origin=mfe&pb=!1m3!2m1!1s${encodeURIComponent(`${c.words} near ${t || `${S.center.lat},${S.center.lng}`}`).replace(/%20/g, '+')}!6i13` });
+    alsoEl.replaceChildren(embed ? h('div', { class: 'card nb-gcard' }, h('h3', {}, `Google Maps: ${c.label.toLowerCase()} near ${t || 'you'}`), embed) : '', h('div', { class: 'card' },
+      h('h3', {}, `More ${c.label.toLowerCase()} in ${t || 'your area'}`),
+      h('p', { class: 'small muted' }, 'Justdial and similar sites don\'t allow apps to read their listings, so these open their search for your town in a new tab.'),
+      h('div', { class: 'row' }, links.map(([label, href]) => h('a', { class: 'btn btn-sm', href, target: '_blank', rel: 'noopener' }, `${label} ↗`)))));
   }
 
-  function icon(cat) {
-    const c = CAT[cat] || CAT.friendly;
-    return L.divIcon({ className: 'pl-marker', html: `<span class="pl-pin pl-${c.id}"><i>${c.emoji}</i></span>`, iconSize: [34, 34], iconAnchor: [17, 34], popupAnchor: [0, -30] });
-  }
-
-  function renderMarkers(vis) {
-    if (!map) return;
-    layer.clearLayers(); markers.clear();
-    for (const p of vis) {
-      const m = L.marker([p.lat, p.lng], { icon: icon(p.cat), title: p.name }).bindPopup(() => popupHtml(p));
-      layer.addLayer(m); markers.set(p.id, m);
+  // ---- map ----
+  function renderMarkers(arr) {
+    if (!map || !S.center) return;
+    layer.clearLayers();
+    for (const p of arr) {
+      const m = L.marker([p.lat, p.lng], { title: p.name, icon: L.divIcon({ className: 'pl-marker', html: `<span class="pl-pin"><i>${CAT[S.cat].emoji}</i></span>`, iconSize: [34, 34], iconAnchor: [17, 34] }) });
+      m.bindPopup(() => { const d = h('div', {}, h('b', {}, p.name), h('br'), fmtKm(p.dist), ' · ', h('a', { href: dirUrl(p), target: '_blank', rel: 'noopener' }, 'Directions')); return d; });
+      p._m = m; layer.addLayer(m);
     }
   }
-
-  function focusPlace(p) {
-    if (S.tab !== 'osm') setTab('osm');
-    if (!map) return;
-    map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 16), { duration: 0.8 });
-    let m = markers.get(p.id);
-    if (!m) { m = L.marker([p.lat, p.lng], { icon: icon(p.cat), title: p.name }).bindPopup(() => popupHtml(p)); layer.addLayer(m); markers.set(p.id, m); }
-    map.once('moveend', () => m.openPopup());
-    mapEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  function focus(p) {
+    if (!map) { window.open(dirUrl(p), '_blank', 'noopener'); return; }
+    map.flyTo([p.lat, p.lng], 16, { duration: 0.6 });
+    p._m?.openPopup();
+    if (innerWidth < 900) mapEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
-
-  function setCenter(lat, lng, label) {
-    S.center = { lat, lng, label };
-    locLabel.textContent = `📍 ${label}`;
-    if (map) {
-      map.setView([lat, lng], S.radius <= 2 ? 15 : S.radius <= 5 ? 14 : S.radius <= 10 ? 13 : 12);
-      centerMarker.setLatLng([lat, lng]);
-    }
+  function initMap() {
+    loadLeaflet().then((Lf) => {
+      if (disposed || map) return;
+      L = Lf;
+      map = L.map(mapEl).setView([S.center.lat, S.center.lng], 13);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+      layer = L.layerGroup().addTo(map);
+      circle = L.circle([S.center.lat, S.center.lng], { radius: S.km * 1000, color: '#1F6F6B', weight: 1, fillOpacity: 0.04, interactive: false }).addTo(map);
+      meMarker = L.marker([S.center.lat, S.center.lng], { zIndexOffset: 1000, icon: L.divIcon({ className: 'pl-marker', html: '<span class="pl-pin pl-me"><i>📍</i></span>', iconSize: [34, 34], iconAnchor: [17, 34] }) }).addTo(map);
+      renderMarkers(sorted());
+      setTimeout(() => map?.invalidateSize(), 100);
+    }).catch(() => { mapEl.replaceChildren(h('div', { class: 'muted nb-map-fail' }, 'Map unavailable — the list still works.')); });
+  }
+  function moveMap() {
+    if (!map) return initMap();
+    map.setView([S.center.lat, S.center.lng], S.km <= 5 ? 14 : S.km <= 10 ? 13 : S.km <= 20 ? 12 : 11);
+    meMarker.setLatLng([S.center.lat, S.center.lng]);
+    circle.setLatLng([S.center.lat, S.center.lng]).setRadius(S.km * 1000);
   }
 
   // ---- location ----
-  function useMyLocation() {
-    if (!('geolocation' in navigator)) { toast('Location is not available in this browser — search an area instead.', 'warn'); return; }
-    status.textContent = 'Asking your browser for your location… (used only to find places near you; not stored)';
-    navigator.geolocation.getCurrentPosition(
-      (pos) => { if (disposed) return; setCenter(pos.coords.latitude, pos.coords.longitude, 'My location'); search(); },
-      (err) => { if (disposed) return; status.textContent = err.code === 1 ? 'Location permission denied — search a city or area instead.' : 'Could not get your location — search a city or area instead.'; },
-      { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 });
+  async function setCenter(lat, lng, label) {
+    S.center = { lat, lng, label, town: '' };
+    locText.textContent = label || `${lat.toFixed(3)}, ${lng.toFixed(3)}`;
+    locBar.classList.add('set');
+    moveMap();
+    search();
+    // Name the town (used for the Justdial/Sulekha links and the label).
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=14&lat=${lat}&lon=${lng}`, { headers: { Accept: 'application/json' } });
+      const a = (await r.json()).address || {};
+      const town = a.city || a.town || a.village || a.suburb || a.county || a.state_district || '';
+      const area = a.suburb || a.neighbourhood || a.quarter || '';
+      if (disposed || S.center.lat !== lat) return;
+      S.center.town = town;
+      locText.textContent = [area, town].filter((x, i, arr) => x && arr.indexOf(x) === i).join(', ') || locText.textContent;
+      sessionStorage.setItem(LOC_KEY, JSON.stringify({ ...S.center, t: Date.now() }));
+      renderAlso(town);
+    } catch { renderAlso(''); }
   }
-
-  let lastGeo = 0;
+  function useMyLocation() {
+    if (!('geolocation' in navigator)) { status.textContent = 'Location isn\'t available in this browser. Type your area above.'; return; }
+    status.textContent = 'Getting your location… (allow it in the browser prompt)';
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { if (!disposed) setCenter(pos.coords.latitude, pos.coords.longitude, 'My location'); },
+      (err) => { if (disposed) return; status.textContent = err.code === 1 ? 'Location is blocked. Allow it from the 🔒 icon in the address bar, or type your area above.' : 'Couldn\'t get your location. Type your area above.'; areaInput.focus(); },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 120000 });
+  }
   async function geocode(q) {
-    q = (q || '').trim();
-    if (!q) return;
-    const now = Date.now();
-    if (now - lastGeo < 1500) { toast('Please wait a moment between searches (free service limit).'); return; }
-    lastGeo = now;
+    q = (q || '').trim(); if (!q) return;
     status.textContent = `Finding “${q}”…`;
     try {
-      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } });
-      if (!res.ok) throw new Error('lookup failed');
-      const data = await res.json();
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } });
+      let d = await r.json();
+      if (!d.length) d = await (await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`)).json();
       if (disposed) return;
-      if (!data.length) { status.textContent = `Couldn't find “${q}”. Try adding the city, e.g. “Velachery, Chennai”.`; return; }
-      const r = data[0];
-      setCenter(+r.lat, +r.lon, r.display_name.split(',').slice(0, 2).join(','));
-      search();
-    } catch {
-      if (!disposed) status.textContent = 'Area search is unavailable right now. Try again shortly or use “Use my location”.';
-    }
+      if (!d.length) { status.textContent = `Couldn't find “${q}”. Add the town, e.g. “Mathigiri, Hosur”.`; return; }
+      setCenter(+d[0].lat, +d[0].lon, d[0].display_name.split(',').slice(0, 2).join(','));
+    } catch { status.textContent = 'Area search is unavailable right now. Try “Use my location”.'; }
   }
 
-  // ---- search ----
-  let searchTimer = null;
-  function search() {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(runSearch, 400); // debounce chip/radius changes
-  }
-  async function runSearch() {
-    if (disposed) return;
-    if (radiusCircle) radiusCircle.setLatLng([S.center.lat, S.center.lng]).setRadius(S.radius * 1000);
-    if (!S.cats.size) { S.places = []; status.textContent = 'Pick at least one category.'; renderList(); return; }
+  // ---- search: all sources in parallel at the max radius, then show the smallest radius with enough results ----
+  async function search() {
+    if (!S.center) return;
     ctrl?.abort(); ctrl = new AbortController();
-    status.textContent = `Searching OpenStreetMap within ${S.radius} km of ${S.center.label}…`;
-    listEl.replaceChildren(h('li', { class: 'muted' }, 'Loading nearby places…'));
-    try {
-      const data = await overpass(buildQuery([...S.cats], S.center, S.radius), ctrl.signal);
-      if (disposed) return;
-      const seen = new Set();
-      S.places = (data.elements || []).map((e) => {
-        const t = e.tags || {};
-        const lat = e.lat ?? e.center?.lat, lng = e.lon ?? e.center?.lon;
-        if (lat == null || lng == null) return null;
-        const id = `${e.type}/${e.id}`;
-        if (seen.has(id)) return null; seen.add(id);
-        const cat = catOf(t);
-        const name = t.name || t['name:en'] || `Unnamed ${CAT[cat].label.toLowerCase()}`;
-        return { id, name, cat, lat, lng, dist: distKm(S.center, { lat, lng }), address: addressOf(t), phone: t.phone || t['contact:phone'] || '', opening_hours: t.opening_hours || '', website: t.website || t['contact:website'] || '' };
-      }).filter(Boolean)
-        .filter((p) => p.cat !== 'friendly' || S.cats.has('friendly'))
-        .sort((a, b) => a.dist - b.dist);
-      status.textContent = `Found ${S.places.length} place${S.places.length === 1 ? '' : 's'} within ${S.radius} km of ${S.center.label}. Data © OpenStreetMap contributors.`;
+    const sig = ctrl.signal;
+    const c = S.center, cat = S.cat, max = STEPS[STEPS.length - 1];
+    listEl.replaceChildren(h('li', { class: 'nb-empty muted' }, 'Searching nearby… (free map servers can take ~15 s)'));
+    status.textContent = 'Searching…';
+    // Show results as soon as ANY source answers; refine as the slower ones finish.
+    const res = { osm: null, pho: null, goo: null };
+    const update = (done) => {
+      if (sig.aborted || disposed) return;
+      if (res.goo?.status === 'fulfilled') S.googleOn = res.goo.value !== null;
+      const all = merge(Object.values(res).filter((r) => r?.status === 'fulfilled' && r.value).map((r) => r.value), c, max);
+      S.km = STEPS.find((km) => all.filter((p) => p.dist <= km).length >= ENOUGH) || max;
+      S.places = all.filter((p) => p.dist <= S.km);
+      if (!S.places.length && !done) return; // keep the "Searching…" message until something arrives
+      const failed = done ? [res.osm.status === 'rejected' && res.pho.status === 'rejected' && 'OpenStreetMap', res.goo.status === 'rejected' && 'Google'].filter(Boolean) : [];
+      status.replaceChildren(`${S.places.length} within ${S.km} km`, done ? '' : ' · still searching…', failed.length ? ` · ${failed.join(' & ')} busy — ` : '',
+        failed.length ? h('button', { class: 'btn btn-sm btn-ghost', onclick: search }, 'Retry') : '');
+      moveMap();
       renderList();
-    } catch (e) {
-      if (e.name === 'AbortError' || disposed) return;
-      S.places = [];
-      renderList();
-      status.replaceChildren(
-        h('span', {}, `⚠️ ${e.message} Free servers are shared — please wait 30–60 seconds and `),
-        h('button', { class: 'btn btn-sm', onclick: () => runSearch() }, 'Retry'),
-        h('span', {}, ' or use the '),
-        h('button', { class: 'btn btn-sm btn-ghost', onclick: () => setTab('google') }, 'Google Maps search'), h('span', {}, ' tab.'));
-    }
+    };
+    const track = (k, pr) => pr.then((v) => ({ status: 'fulfilled', value: v }), (e) => ({ status: 'rejected', reason: e })).then((r) => { res[k] = r; update(false); });
+    await Promise.all([track('osm', overpass(cat, c, max, sig)), track('pho', photon(cat, c, max, sig)), track('goo', google(cat, c, max, sig))]);
+    if (sig.aborted || disposed) return;
+    update(true);
+    renderAlso(S.center.town);
+    // Map data is thin here (common in smaller Indian towns) → put Google's results first.
+    const thin = S.googleOn !== true && (!S.places.length || Math.min(...S.places.map((p) => p.dist)) > 8);
+    const layout = root.querySelector('.nb-layout');
+    if (thin) layout.before(alsoEl); else layout.after(alsoEl);
   }
 
-  // ---- init map ----
+  // ---- start: ask for location first ----
   renderFavs();
-  status.textContent = 'Loading map…';
-  loadLeaflet().then((Lf) => {
-    if (disposed) return;
-    L = Lf;
-    map = L.map(mapEl, { zoomControl: true }).setView([S.center.lat, S.center.lng], 14);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
-    }).addTo(map);
-    layer = L.layerGroup().addTo(map);
-    radiusCircle = L.circle([S.center.lat, S.center.lng], { radius: S.radius * 1000, color: '#888', weight: 1, fillOpacity: 0.04, interactive: false }).addTo(map);
-    centerMarker = L.marker([S.center.lat, S.center.lng], { icon: L.divIcon({ className: 'pl-marker', html: '<span class="pl-pin pl-me"><i>📍</i></span>', iconSize: [34, 34], iconAnchor: [17, 34] }), title: 'Search centre', zIndexOffset: 1000 }).addTo(map);
-    setTimeout(() => map && map.invalidateSize(), 100);
-    runSearch();
-  }).catch(() => {
-    if (disposed) return;
-    mapEl.replaceChildren(h('div', { class: 'empty muted pl-map-fail' }, 'The map could not load (offline or blocked). The list below and the Google Maps search tab still work.'));
-    runSearch();
-  });
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(LOC_KEY) || 'null');
+    if (saved && Date.now() - saved.t < 30 * 60e3) {
+      S.center = saved; locText.textContent = saved.label === 'My location' && saved.town ? saved.town : saved.label; locBar.classList.add('set');
+      initMap(); search(); renderAlso(saved.town);
+    } else useMyLocation();
+  } catch { useMyLocation(); }
 
-  return () => {
-    disposed = true;
-    clearTimeout(searchTimer);
-    ctrl?.abort();
-    if (map) { map.remove(); map = null; }
-  };
+  return () => { disposed = true; ctrl?.abort(); if (map) { map.remove(); map = null; } };
 }

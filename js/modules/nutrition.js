@@ -132,7 +132,7 @@ export default function render(root, ctx) {
           h('li', {}, 'Remove any remaining food so it cannot be eaten again.')),
         h('div', { class: 'row' },
           pet.vet?.phone ? h('a', { class: 'btn btn-danger', href: `tel:${pet.vet.phone.replace(/\s/g, '')}` }, `Call ${pet.vet.name || 'my vet'}`) : null,
-          h('button', { class: 'btn', onclick: () => ctx.navigate('#/vets') }, 'Find emergency vet')),
+          h('button', { class: 'btn', onclick: () => ctx.navigate('#/places?emergency=1') }, 'Find emergency vet')),
         citeEl('aspca-foods')), { class: 'nu-poison' }));
     }
 

@@ -189,7 +189,7 @@ const auth = wrap(async (req, res, next) => {
 });
 
 app.get('/', (_req, res) => res.json({ name: 'PetOS API', docs: 'see backend/README.md', health: '/api/health' }));
-app.get('/api/health', (_req, res) => res.json({ ok: true, ai: false, mode: 'local', storage: store.kind, sources: KB.length }));
+app.get('/api/health', (_req, res) => res.json({ ok: true, ai: false, mode: 'local', storage: store.kind, sources: KB.length, places: !!process.env.GOOGLE_MAPS_API_KEY }));
 app.get('/api/kb', (_req, res) => res.json(KB));
 
 // ---- auth
@@ -262,6 +262,63 @@ app.post('/api/ask', askLimit, (req, res) => {
   const sources = local.evidence.map((d, i) => ({ n: i + 1, id: d.id, citation: cite(d), url: d.url, reviewStatus: d.reviewStatus, lastVerified: d.lastVerified }));
   res.json({ mode: 'local', emergency: local.emergency, abstained: local.abstained, sources, unknowns: local.unknowns, text: local.abstained ? ABSTAIN : null });
 });
+
+// ---- nearby places: Google Places API (New), only if GOOGLE_MAPS_API_KEY is set.
+// Results are cached ~6 h per (category, ~1 km cell) to stay inside Google's free monthly quota.
+// The client always also queries OpenStreetMap, so the app works with no key at all.
+const GKEY = process.env.GOOGLE_MAPS_API_KEY || '';
+const placesLimit = rateLimiter(40, 10 * 60 * 1000);
+const placesCache = new Map();
+const PLACE_QUERIES = {
+  vet: [{ type: 'veterinary_care' }, { text: 'veterinary hospital' }, { text: 'pet clinic' }],
+  meds: [{ text: 'veterinary medical store' }, { text: 'pet pharmacy' }, { text: 'veterinary medicines shop' }],
+  shop: [{ type: 'pet_store' }, { text: 'pet food shop' }],
+  groom: [{ text: 'pet grooming' }],
+  board: [{ text: 'pet boarding' }, { text: 'dog daycare' }],
+};
+const FIELDS = ['id', 'displayName', 'formattedAddress', 'location', 'rating', 'userRatingCount', 'nationalPhoneNumber',
+  'internationalPhoneNumber', 'googleMapsUri', 'websiteUri', 'currentOpeningHours.openNow', 'regularOpeningHours.weekdayDescriptions', 'businessStatus'];
+const distKm = (a, b) => { const R = 6371, r = (d) => d * Math.PI / 180, dLa = r(b.lat - a.lat), dLo = r(b.lng - a.lng);
+  const x = Math.sin(dLa / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
+
+async function gPlaces(q, lat, lng, radiusM) {
+  const circle = { center: { latitude: lat, longitude: lng }, radius: radiusM };
+  const url = q.type ? 'https://places.googleapis.com/v1/places:searchNearby' : 'https://places.googleapis.com/v1/places:searchText';
+  const body = q.type
+    ? { includedTypes: [q.type], maxResultCount: 20, rankPreference: 'DISTANCE', locationRestriction: { circle } }
+    : { textQuery: q.text, pageSize: 20, locationBias: { circle } };
+  const r = await fetch(url, { method: 'POST', signal: AbortSignal.timeout(12000), headers: {
+    'Content-Type': 'application/json', 'X-Goog-Api-Key': GKEY, 'X-Goog-FieldMask': FIELDS.map((f) => 'places.' + f).join(',') }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`google ${r.status}`);
+  return (await r.json()).places || [];
+}
+
+app.get('/api/places', placesLimit, wrap(async (req, res) => {
+  if (!GKEY) return res.json({ configured: false, places: [] });
+  const lat = +req.query.lat, lng = +req.query.lng, cat = String(req.query.cat || 'vet');
+  const km = Math.min(Math.max(+req.query.km || 10, 1), 40);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || !PLACE_QUERIES[cat]) return res.status(400).json({ error: 'lat, lng, cat required' });
+  const key = `${cat}:${lat.toFixed(2)}:${lng.toFixed(2)}:${km}`;
+  const hit = placesCache.get(key);
+  if (hit && Date.now() - hit.t < 6 * 3600e3) return res.json({ configured: true, cached: true, places: hit.places });
+  const results = await Promise.allSettled(PLACE_QUERIES[cat].map((q) => gPlaces(q, lat, lng, km * 1000)));
+  const seen = new Map();
+  for (const r of results) if (r.status === 'fulfilled') for (const p of r.value) {
+    if (!p.location || seen.has(p.id) || p.businessStatus === 'CLOSED_PERMANENTLY') continue;
+    const loc = { lat: p.location.latitude, lng: p.location.longitude };
+    const dist = distKm({ lat, lng }, loc);
+    if (dist > km) continue; // never return far-away places (e.g. another city)
+    seen.set(p.id, { id: 'g/' + p.id, source: 'google', name: p.displayName?.text || 'Unnamed', ...loc, dist,
+      address: p.formattedAddress || '', phone: p.internationalPhoneNumber || p.nationalPhoneNumber || '',
+      rating: p.rating ?? null, reviews: p.userRatingCount ?? 0, openNow: p.currentOpeningHours?.openNow ?? null,
+      hours: p.regularOpeningHours?.weekdayDescriptions || [], website: p.websiteUri || '', mapsUrl: p.googleMapsUri || '' });
+  }
+  if (!seen.size && results.every((r) => r.status === 'rejected')) return res.status(502).json({ error: 'places provider unavailable' });
+  const places = [...seen.values()].sort((a, b) => a.dist - b.dist);
+  placesCache.set(key, { t: Date.now(), places });
+  if (placesCache.size > 2000) placesCache.delete(placesCache.keys().next().value);
+  res.json({ configured: true, places });
+}));
 
 app.use((_req, res) => res.status(404).json({ error: 'not found' }));
 app.use((err, _req, res, _next) => {

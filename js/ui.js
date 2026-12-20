@@ -63,7 +63,7 @@ export function emergencyBanner(reasons, petName = 'your pet') {
       h('strong', {}, 'This may be an emergency. Please contact a veterinarian now.'),
       h('p', {}, `Signs mentioned: ${reasons.join(', ')}. Do not wait for ${petName}'s symptoms to change before you call.`),
       h('div', { class: 'row' },
-        h('a', { class: 'btn btn-danger', href: '#/vets' }, 'Find emergency vet'),
+        h('a', { class: 'btn btn-danger', href: '#/places?emergency=1' }, 'Find emergency vet near me'),
         h('a', { class: 'btn', href: 'tel:' }, 'Call my vet'))));
 }
 
