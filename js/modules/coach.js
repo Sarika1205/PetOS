@@ -4,6 +4,7 @@ import { store } from '../store.js';
 import { h, card, prov, pageHeader, toast, emergencyBanner, AI_NOTICE } from '../ui.js';
 import { detectEmergency, cite, ABSTAIN } from '../engine.js';
 import { KB } from '../kb.js';
+import { problemsCard } from '../coach-problems.js';
 
 const doc = (id) => KB.find((d) => d.id === id);
 const today = () => new Date().toISOString().slice(0, 10);
@@ -86,6 +87,12 @@ function progressChart(sessions) {
 }
 
 export default function render(root, ctx) {
+  const more = h('div', {});
+  root.append(problemsCard(ctx), h('details', { class: 'card cp-more' }, h('summary', {}, 'Something else? Describe it & track progress'), more));
+  return renderCoach(more, ctx);
+}
+
+function renderCoach(root, ctx) {
   const pet = store.pet;
   pet.training ||= [];
   root.classList.add('m-coach');

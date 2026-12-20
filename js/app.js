@@ -11,8 +11,10 @@ const TABS = [
   ['more', 'More', '☰'],
 ];
 // Pages reachable from "More" (highlight the More tab while on them).
-const MORE_PAGES = ['pets', 'profile', 'vision', 'sounds', 'insights', 'wellbeing', 'planner', 'nutrition', 'coach', 'vets', 'knowledge', 'privacy', 'devices', 'account'];
+const MORE_PAGES = ['pets', 'gallery', 'food', 'profile', 'vision', 'sounds', 'insights', 'wellbeing', 'planner', 'nutrition', 'coach', 'vets', 'knowledge', 'privacy', 'devices', 'account'];
 const IDS = [...TABS.map(([id]) => id), ...MORE_PAGES, 'auth'];
+// Wordy pages: keep the first few blocks, fold the rest behind "Show more".
+const COMPACT = { profile: 2, account: 2, vision: 3, sounds: 3, wellbeing: 3, vets: 3, privacy: 2, devices: 2, knowledge: 2, insights: 3 };
 const NO_PET_OK = ['auth', 'pets', 'account', 'places', 'knowledge', 'more'];
 let cleanup = null;
 
@@ -30,14 +32,13 @@ function renderSwitcher() {
   const pets = store.state?.pets || [];
   const p = store.pet;
   if (!p) { el.replaceChildren(h('a', { class: 'btn btn-primary btn-sm', href: '#/pets' }, '+ Add your pet')); return; }
-  const ava = (pet) => h('span', { class: 'pet-ava' }, pet.photo ? h('img', { src: pet.photo, alt: '' }) : pet.avatar);
-  if (pets.length < 2) {
-    el.replaceChildren(h('a', { class: 'pet-current', href: '#/pets', title: 'My pets' }, ava(p), h('b', {}, p.name), h('small', {}, ageOf(p))));
-    return;
-  }
-  const sel = h('select', { class: 'pet-select', 'aria-label': 'Choose pet', onchange: (e) => { store.setPet(e.target.value); route(); } },
-    pets.map((pet) => h('option', { value: pet.id, selected: pet.id === p.id }, pet.name)));
-  el.replaceChildren(h('div', { class: 'pet-current' }, ava(p), sel));
+  const face = (pet) => pet.photo ? h('img', { src: pet.photo, alt: '' }) : pet.avatar;
+  el.replaceChildren(h('div', { class: 'pets-bar', role: 'group', 'aria-label': 'Your pets' },
+    pets.map((pet) => h('button', {
+      class: `pet-bub ${pet.id === p.id ? 'on' : ''}`, style: `--pet:${pet.color || '#3AA597'}`, title: pet.name, 'aria-pressed': pet.id === p.id,
+      onclick: () => { if (pet.id !== p.id) { store.setPet(pet.id); route(); } },
+    }, h('span', { class: 'pet-face' }, face(pet)), pet.id === p.id ? h('b', {}, pet.name) : null)),
+    h('a', { class: 'pet-add', href: '#/pets', title: 'Add or edit pets', 'aria-label': 'Add or edit pets' }, '+')));
 }
 
 async function route() {
@@ -58,6 +59,10 @@ async function route() {
   } catch (err) {
     console.error(err);
     root.replaceChildren(h('div', { class: 'card empty' }, h('h2', {}, 'Something went wrong'), h('p', { class: 'muted' }, String(err.message || err)), h('a', { class: 'btn', href: '#/today' }, 'Go home')));
+  }
+  if (COMPACT[page] && root.children.length > COMPACT[page] + 1) {
+    const rest = [...root.children].slice(COMPACT[page]);
+    root.append(h('details', { class: 'show-more' }, h('summary', { class: 'btn' }, 'Show more'), h('div', { class: 'stack' }, rest)));
   }
   if (MORE_PAGES.includes(page)) root.prepend(h('a', { class: 'back-link', href: '#/more' }, '← More'));
   main.focus({ preventScroll: true }); window.scrollTo(0, 0);

@@ -6,7 +6,7 @@
 // 3. Results are strictly limited to a radius around the user and grow 5 → 10 → 20 → 35 km only if too few.
 // 4. Sites without a public API (Justdial, Sulekha…) are offered as one-tap searches for the user's own town.
 import { store } from '../store.js';
-import { h, toast } from '../ui.js';
+import { h, toast, modal } from '../ui.js';
 import { API_BASE } from '../api.js';
 
 const LEAFLET_CSS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
@@ -19,18 +19,23 @@ const LOC_KEY = 'petos.loc';
 // OpenStreetMap filters use exact tags only (name-regex searches time out on the free servers).
 const CATS = [
   { id: 'vet', label: 'Vets & clinics', emoji: '🩺', words: 'veterinary hospital',
+    names: ['pet clinic', 'veterinary', 'animal hospital', 'vet clinic', 'pet hospital'],
     photon: [['amenity:veterinary', 'veterinary'], ['healthcare:veterinary', 'veterinary']],
     osm: ['["amenity"="veterinary"]', '["healthcare"="veterinary"]'] },
   { id: 'meds', label: 'Pet medicines', emoji: '💊', words: 'veterinary medical store',
+    names: ['pet pharmacy', 'veterinary medical', 'vet medicals', 'pet medicals'],
     photon: [['amenity:pharmacy', 'veterinary'], ['amenity:pharmacy', 'pet'], ['shop:pet', 'pet'], ['amenity:veterinary', 'veterinary']],
     osm: ['["amenity"="pharmacy"]["name"~"vet|pet|animal",i]', '["shop"="pet"]', '["amenity"="veterinary"]'] },
   { id: 'shop', label: 'Pet shops & food', emoji: '🛒', words: 'pet shop',
+    names: ['pet shop', 'pet store', 'pet food', 'aquarium'],
     photon: [['shop:pet', 'pet'], ['shop:pet_food', 'pet food']],
     osm: ['["shop"="pet"]', '["shop"="pet_food"]'] },
   { id: 'groom', label: 'Grooming', emoji: '✂️', words: 'pet grooming',
+    names: ['pet grooming', 'pet salon', 'dog grooming', 'pet spa'],
     photon: [['shop:pet_grooming', 'grooming'], ['shop:pet', 'grooming']],
     osm: ['["shop"="pet_grooming"]', '["shop"="pet"]["service:grooming"]'] },
   { id: 'board', label: 'Boarding', emoji: '🏠', words: 'pet boarding',
+    names: ['pet boarding', 'dog boarding', 'pet hostel', 'dog daycare'],
     photon: [['amenity:animal_boarding', 'boarding']],
     osm: ['["amenity"="animal_boarding"]'] },
 ];
@@ -94,19 +99,47 @@ async function photon(cat, c, km, signal) {
   const dLat = km / 111, dLng = km / (111 * Math.cos((c.lat * Math.PI) / 180));
   const bbox = [c.lng - dLng, c.lat - dLat, c.lng + dLng, c.lat + dLat].map((x) => x.toFixed(4)).join(',');
   const T = { N: 'node', W: 'way', R: 'relation' };
-  const lists = await Promise.all(CAT[cat].photon.map(async ([tag, q]) => {
-    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=50&osm_tag=${tag}&bbox=${bbox}`, { signal });
+  const jobs = [...CAT[cat].photon, ...CAT[cat].names.map((q) => [null, q])];
+  const nameRe = new RegExp(CAT[cat].names.map((n) => '\\b' + n.split(' ').join('\\b.*\\b') + '\\b').join('|') + (cat === 'vet' ? '|\\bveterinar' : ''), 'i');
+  const settled = await Promise.allSettled(jobs.map(async ([tag, q]) => {
+    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=50${tag ? `&osm_tag=${tag}` : ''}&bbox=${bbox}`, { signal: AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : signal });
     if (!r.ok) throw new Error(`photon ${r.status}`);
     return ((await r.json()).features || []).map((f) => {
       const pr = f.properties || {};
       if (!pr.name) return null;
+      if (!tag && (!nameRe.test(pr.name) || ['highway', 'place', 'boundary', 'landuse', 'leisure', 'natural', 'railway', 'waterway'].includes(pr.osm_key))) return null; // named like one, and a business
       if (cat === 'meds' && tag === 'amenity:pharmacy' && !/vet|pet|animal/i.test(pr.name)) return null;
       return { id: `osm/${T[pr.osm_type] || pr.osm_type}/${pr.osm_id}`, source: 'osm', name: pr.name, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0],
         address: [[pr.housenumber, pr.street].filter(Boolean).join(' '), pr.district || pr.locality, pr.city, pr.postcode].filter(Boolean).join(', '),
         phone: '', hoursText: '', website: '', rating: null, reviews: 0, openNow: null };
     }).filter(Boolean);
   }));
-  return lists.flat();
+  if (signal.aborted) throw new DOMException('aborted', 'AbortError');
+  const ok = settled.filter((r) => r.status === 'fulfilled');
+  if (!ok.length) throw new Error('photon unavailable');
+  return ok.flatMap((r) => r.value);
+}
+
+// Nominatim (OSM) — name search inside a box; 1 request/second per its usage policy.
+async function nominatim(cat, c, km, signal) {
+  const dLat = km / 111, dLng = km / (111 * Math.cos((c.lat * Math.PI) / 180));
+  const box = [c.lng - dLng, c.lat + dLat, c.lng + dLng, c.lat - dLat].map((x) => x.toFixed(4)).join(',');
+  const nameRe = new RegExp(CAT[cat].names.map((n) => '\\b' + n.split(' ').join('\\b.*\\b') + '\\b').join('|') + (cat === 'vet' ? '|\\bveterinar' : ''), 'i');
+  const out = [];
+  for (const q of [CAT[cat].words, ...CAT[cat].names.slice(0, 2)]) {
+    if (out.length) await new Promise((r) => setTimeout(r, 1100));
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=40&bounded=1&viewbox=${box}&q=${encodeURIComponent(q)}`, { signal });
+    if (!r.ok) continue;
+    for (const x of await r.json()) {
+      if (!x.name || !['amenity', 'shop', 'healthcare', 'office', 'craft', 'building'].includes(x.category)) continue;
+      if (x.type !== 'veterinary' && !nameRe.test(x.name)) continue;
+      const a = x.address || {};
+      out.push({ id: `osm/${x.osm_type}/${x.osm_id}`, source: 'osm', name: x.name, lat: +x.lat, lng: +x.lon,
+        address: [a.road, a.suburb || a.neighbourhood, a.city || a.town || a.village, a.postcode].filter(Boolean).join(', '),
+        phone: '', hoursText: '', website: '', rating: null, reviews: 0, openNow: null });
+    }
+  }
+  return out;
 }
 
 async function google(cat, c, km, signal) {
@@ -146,6 +179,7 @@ const open247 = (p) => is247(p.hoursText) || ((p.hours || []).length > 0 && p.ho
 export default function render(root) {
   const st = store.state;
   if (!Array.isArray(st.favPlaces)) st.favPlaces = [];
+  if (!Array.isArray(st.myPlaces)) st.myPlaces = [];
   const pet = store.pet;
   const emergencyMode = /emergency=1/.test(location.hash);
 
@@ -187,14 +221,12 @@ export default function render(root) {
     [['near', 'Nearest first'], ['best', 'Best rated nearby'], ['open', 'Open now / 24×7 first']].map(([v, t]) => h('option', { value: v, selected: v === S.sort }, t)));
   const listEl = h('ul', { class: 'nb-list' });
   const mapEl = h('div', { class: 'nb-map', 'aria-label': 'Map' });
-  const alsoEl = h('div', { class: 'nb-also' });
   const favEl = h('div', {});
 
   root.append(
     h('div', { class: 'nb-layout' },
-      h('div', { class: 'nb-col-list' }, h('div', { class: 'spread nb-head' }, status, sortSel), listEl),
+      h('div', { class: 'nb-col-list' }, h('div', { class: 'spread nb-head' }, status, h('div', { class: 'row' }, sortSel, h('button', { class: 'btn btn-sm', onclick: () => addPlace() }, '+ Add a place'))), listEl),
       h('div', { class: 'nb-col-map' }, h('div', { class: 'card nb-map-card' }, mapEl))),
-    alsoEl,
     h('details', { class: 'card nb-favs' }, h('summary', {}, '⭐ Saved places'), favEl),
     h('p', { class: 'small muted' }, 'Your location stays in this browser. Details can change — call before you go. Data: © OpenStreetMap contributors and Google (when enabled).'));
 
@@ -225,6 +257,7 @@ export default function render(root) {
     const web = safeUrl(p.website);
     const badges = [
       open247(p) ? h('span', { class: 'pill pill-ok' }, '24×7') : p.openNow === true ? h('span', { class: 'pill pill-ok' }, 'Open now') : p.openNow === false ? h('span', { class: 'pill' }, 'Closed now') : null,
+      p.sources?.includes('you') ? h('span', { class: 'pill' }, 'Added by you') : null,
       p.rating ? h('span', { class: 'nb-rating' }, `★ ${p.rating.toFixed(1)}`, h('small', {}, ` (${p.reviews})`)) : null,
     ];
     return h('li', { class: 'nb-item' },
@@ -241,29 +274,23 @@ export default function render(root) {
   }
   function renderList() {
     const arr = sorted();
-    listEl.replaceChildren(...(arr.length ? arr.map(item) : [h('li', { class: 'nb-empty muted' }, S.center ? 'No listings found nearby on the map services. Try the other sites below — many local shops are only listed there.' : '')]));
+    listEl.replaceChildren(...(arr.length ? arr.map(item) : [h('li', { class: 'nb-empty muted' }, S.center ? 'Nothing found nearby yet. Know one? Tap “+ Add a place”.' : '')]));
     renderMarkers(arr);
   }
 
-  // ---- "also check" (sites with no public API) ----
-  function renderAlso(town) {
-    const c = CAT[S.cat];
-    const t = town || '';
-    const g = (q) => `https://www.google.com/search?q=${encodeURIComponent(q)}`;
-    const links = [
-      ['Google Maps', `https://www.google.com/maps/search/${encodeURIComponent(c.words)}/@${S.center.lat},${S.center.lng},14z`],
-      ['Justdial', g(`site:justdial.com ${c.words} ${t}`)],
-      ['Sulekha', g(`site:sulekha.com ${c.words} ${t}`)],
-      ['IndiaMART', g(`site:indiamart.com ${c.words} ${t}`)],
-    ];
-    if (S.cat === 'meds') links.push(['Online pet pharmacies', g(`buy veterinary medicine online India delivery ${t}`)]);
-    // No Google key on the server → show Google's free keyless embed so Google listings are still visible.
-    const embed = S.googleOn === true ? null : h('iframe', { class: 'nb-gframe', title: 'Google Maps results', loading: 'lazy', referrerpolicy: 'no-referrer-when-downgrade',
-      src: `https://www.google.com/maps/embed?origin=mfe&pb=!1m3!2m1!1s${encodeURIComponent(`${c.words} near ${t || `${S.center.lat},${S.center.lng}`}`).replace(/%20/g, '+')}!6i13` });
-    alsoEl.replaceChildren(embed ? h('div', { class: 'card nb-gcard' }, h('h3', {}, `Google Maps: ${c.label.toLowerCase()} near ${t || 'you'}`), embed) : '', h('div', { class: 'card' },
-      h('h3', {}, `More ${c.label.toLowerCase()} in ${t || 'your area'}`),
-      h('p', { class: 'small muted' }, 'Justdial and similar sites don\'t allow apps to read their listings, so these open their search for your town in a new tab.'),
-      h('div', { class: 'row' }, links.map(([label, href]) => h('a', { class: 'btn btn-sm', href, target: '_blank', rel: 'noopener' }, `${label} ↗`)))));
+  // ---- places the user adds (shops that aren't on any map yet) ----
+  function addPlace() {
+    if (!S.center) return toast('Set your location first', 'warn');
+    const name = h('input', { placeholder: 'Name, e.g. Sri Pet Medicals' }), phone = h('input', { type: 'tel', placeholder: 'Phone (optional)' }), addr = h('input', { placeholder: 'Address / landmark (optional)' });
+    const catSel = h('select', {}, CATS.map((c) => h('option', { value: c.id, selected: c.id === S.cat }, `${c.emoji} ${c.label}`)));
+    const at = { ...(map ? map.getCenter() : { lat: S.center.lat, lng: S.center.lng }) };
+    modal('Add a place you know', h('div', { class: 'stack' }, name, catSel, phone, addr,
+      h('p', { class: 'small muted' }, map ? 'It will be pinned at the centre of the map — drag the map to the right spot first.' : 'Pinned at your location.')),
+    [{ label: 'Add', primary: true, onClick: () => {
+      if (!name.value.trim()) return toast('Add a name');
+      st.myPlaces.push({ id: 'my/' + Date.now().toString(36), source: 'you', cat: catSel.value, name: name.value.trim(), phone: phone.value.trim(), address: addr.value.trim(), lat: at.lat, lng: at.lng, rating: null, reviews: 0, openNow: null });
+      store.save(); toast('Added to your map', 'ok'); search();
+    } }]);
   }
 
   // ---- map ----
@@ -319,8 +346,7 @@ export default function render(root) {
       S.center.town = town;
       locText.textContent = [area, town].filter((x, i, arr) => x && arr.indexOf(x) === i).join(', ') || locText.textContent;
       sessionStorage.setItem(LOC_KEY, JSON.stringify({ ...S.center, t: Date.now() }));
-      renderAlso(town);
-    } catch { renderAlso(''); }
+    } catch {}
   }
   function useMyLocation() {
     if (!('geolocation' in navigator)) { status.textContent = 'Location isn\'t available in this browser. Type your area above.'; return; }
@@ -328,7 +354,7 @@ export default function render(root) {
     navigator.geolocation.getCurrentPosition(
       (pos) => { if (!disposed) setCenter(pos.coords.latitude, pos.coords.longitude, 'My location'); },
       (err) => { if (disposed) return; status.textContent = err.code === 1 ? 'Location is blocked. Allow it from the 🔒 icon in the address bar, or type your area above.' : 'Couldn\'t get your location. Type your area above.'; areaInput.focus(); },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 120000 });
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
   }
   async function geocode(q) {
     q = (q || '').trim(); if (!q) return;
@@ -352,29 +378,24 @@ export default function render(root) {
     listEl.replaceChildren(h('li', { class: 'nb-empty muted' }, 'Searching nearby… (free map servers can take ~15 s)'));
     status.textContent = 'Searching…';
     // Show results as soon as ANY source answers; refine as the slower ones finish.
-    const res = { osm: null, pho: null, goo: null };
+    const res = { osm: null, pho: null, nom: null, goo: null };
     const update = (done) => {
       if (sig.aborted || disposed) return;
       if (res.goo?.status === 'fulfilled') S.googleOn = res.goo.value !== null;
-      const all = merge(Object.values(res).filter((r) => r?.status === 'fulfilled' && r.value).map((r) => r.value), c, max);
+      const all = merge([...Object.values(res).filter((r) => r?.status === 'fulfilled' && r.value).map((r) => r.value), st.myPlaces.filter((x) => x.cat === cat)], c, max);
       S.km = STEPS.find((km) => all.filter((p) => p.dist <= km).length >= ENOUGH) || max;
       S.places = all.filter((p) => p.dist <= S.km);
       if (!S.places.length && !done) return; // keep the "Searching…" message until something arrives
-      const failed = done ? [res.osm.status === 'rejected' && res.pho.status === 'rejected' && 'OpenStreetMap', res.goo.status === 'rejected' && 'Google'].filter(Boolean) : [];
+      const failed = done ? [res.osm.status === 'rejected' && res.pho.status === 'rejected' && res.nom.status === 'rejected' && 'OpenStreetMap', res.goo.status === 'rejected' && 'Google'].filter(Boolean) : [];
       status.replaceChildren(`${S.places.length} within ${S.km} km`, done ? '' : ' · still searching…', failed.length ? ` · ${failed.join(' & ')} busy — ` : '',
         failed.length ? h('button', { class: 'btn btn-sm btn-ghost', onclick: search }, 'Retry') : '');
       moveMap();
       renderList();
     };
     const track = (k, pr) => pr.then((v) => ({ status: 'fulfilled', value: v }), (e) => ({ status: 'rejected', reason: e })).then((r) => { res[k] = r; update(false); });
-    await Promise.all([track('osm', overpass(cat, c, max, sig)), track('pho', photon(cat, c, max, sig)), track('goo', google(cat, c, max, sig))]);
+    await Promise.all([track('osm', overpass(cat, c, max, sig)), track('pho', photon(cat, c, max, sig)), track('nom', nominatim(cat, c, max, sig)), track('goo', google(cat, c, max, sig))]);
     if (sig.aborted || disposed) return;
     update(true);
-    renderAlso(S.center.town);
-    // Map data is thin here (common in smaller Indian towns) → put Google's results first.
-    const thin = S.googleOn !== true && (!S.places.length || Math.min(...S.places.map((p) => p.dist)) > 8);
-    const layout = root.querySelector('.nb-layout');
-    if (thin) layout.before(alsoEl); else layout.after(alsoEl);
   }
 
   // ---- start: ask for location first ----
@@ -383,7 +404,7 @@ export default function render(root) {
     const saved = JSON.parse(sessionStorage.getItem(LOC_KEY) || 'null');
     if (saved && Date.now() - saved.t < 30 * 60e3) {
       S.center = saved; locText.textContent = saved.label === 'My location' && saved.town ? saved.town : saved.label; locBar.classList.add('set');
-      initMap(); search(); renderAlso(saved.town);
+      initMap(); search();
     } else useMyLocation();
   } catch { useMyLocation(); }
 

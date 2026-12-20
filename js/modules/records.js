@@ -4,9 +4,10 @@
 import { store } from '../store.js';
 import { h, card, prov, pageHeader, toast, modal } from '../ui.js';
 import { computeAlerts, exportICS, todayStr, daysUntil, medActiveToday } from '../alerts.js';
+import { scanReport, calendarView, printDialog } from '../health-tools.js';
 
 const TAB_KEY = 'petos.recordsTab';
-const TABS = [['alerts', 'Alerts'], ['vaccines', 'Vaccinations'], ['meds', 'Medications'], ['history', 'Health history']];
+const TABS = [['alerts', 'To do'], ['calendar', 'Calendar'], ['vaccines', 'Vaccines'], ['meds', 'Medicines'], ['history', 'Reports & history']];
 const VACCINE_SUGGEST = {
   dog: ['DHPPi', 'Rabies', 'Leptospirosis', 'Bordetella (kennel cough)', 'Coronavirus'],
   cat: ['FVRCP', 'Rabies', 'FeLV'],
@@ -61,6 +62,7 @@ export default function render(root, ctx) {
 
   let tab = sessionStorage.getItem(TAB_KEY) || 'alerts';
   let filter = 'all';
+  let printOpts = { sections: ['vaccines', 'meds', 'history', 'profile'], days: null };
   const commit = (msg) => { store.save(); if (msg) store.audit(msg); storageWarn(); draw(); };
   const timeline = (date, type, title, source) => { pet.timeline.unshift({ date: date || todayStr(), type, title, source }); };
 
@@ -68,17 +70,17 @@ export default function render(root, ctx) {
     const alerts = computeAlerts(store.state);
     const mine = alerts.filter((a) => a.petId === pet.id);
     const urgent = mine.filter((a) => a.level !== 'info').length;
-    const head = pageHeader(`${pet.name}'s Health Records`, 'Owner-entered records from vet cards, prescriptions and visits. PetOS stores and reminds — it never sets schedules or doses.',
+    const head = h('div', { class: 'page-head' }, h('h1', {}, `${pet.name}'s health`),
       h('div', { class: 'row' },
-        h('button', { class: 'btn', onclick: () => exportICS([pet]) }, '📅 Add to calendar'),
-        h('button', { class: 'btn btn-primary', onclick: () => window.print() }, '🖨 Health summary for vet')));
+        h('button', { class: 'btn btn-primary', onclick: () => scanReport(pet, () => { tab = 'history'; draw(); }) }, '📄 Upload report'),
+        h('button', { class: 'btn', onclick: () => printDialog((o) => { printOpts = o; draw(); }) }, '🖨 Print'),
+        h('button', { class: 'btn btn-ghost', onclick: () => exportICS([pet]) }, '📅 Phone calendar')));
     const tabs = h('div', { class: 'tabs', role: 'tablist' }, TABS.map(([id, label]) => h('button', {
       class: `tab ${tab === id ? 'active' : ''}`, role: 'tab', 'aria-selected': tab === id ? 'true' : 'false',
       onclick: () => { tab = id; sessionStorage.setItem(TAB_KEY, id); draw(); },
     }, label, id === 'alerts' && urgent ? h('span', { class: 'rec-count' }, String(urgent)) : null)));
-    const body = tab === 'vaccines' ? vaccinesView() : tab === 'meds' ? medsView() : tab === 'history' ? historyView() : alertsView(alerts);
+    const body = tab === 'calendar' ? calendarView(pet) : tab === 'vaccines' ? vaccinesView() : tab === 'meds' ? medsView() : tab === 'history' ? historyView() : alertsView(alerts);
     root.replaceChildren(head, tabs, body,
-      h('p', { class: 'small muted rec-foot' }, 'Questions about a vaccine, dose or symptom? ', h('a', { href: '#/vets' }, 'Talk to a vet'), '. In an emergency contact a vet immediately.'),
       printSummary());
   }
 
@@ -310,15 +312,18 @@ export default function render(root, ctx) {
   // ---------- Printable summary ----------
   function printSummary() {
     const meds = pet.medications.filter((m) => m.active !== false);
-    const recs = [...pet.records].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 25);
+    const since = printOpts.days ? new Date(Date.now() - printOpts.days * 864e5).toISOString().slice(0, 10) : '';
+    const inRange = (d) => !since || !d || d >= since;
+    const has = (k) => printOpts.sections.includes(k);
+    const recs = [...pet.records].filter((r) => inRange(r.date)).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 50);
     const table = (cols, rows) => h('table', { class: 'rec-ptable' }, h('thead', {}, h('tr', {}, cols.map((c) => h('th', {}, c)))), h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, c ?? '—'))))));
     return h('section', { class: 'rec-print', 'aria-hidden': 'true' },
       h('h1', {}, `Health summary — ${pet.name}`),
       h('p', {}, `${pet.species || ''}${pet.breed ? ' · ' + pet.breed : ''}${pet.sex ? ' · ' + pet.sex : ''}${pet.dob ? ' · born ' + fmt(pet.dob) : ''}${pet.weightKg ? ' · ' + pet.weightKg + ' kg' : ''}${pet.microchip ? ' · microchip ' + pet.microchip : ''}`),
-      h('p', {}, `Conditions: ${(pet.conditions || []).join(', ') || 'none recorded'}. Allergies: ${(pet.allergies || []).join(', ') || 'none recorded'}.`),
-      h('h2', {}, 'Vaccinations'), pet.vaccines.length ? table(['Vaccine', 'Given', 'Next due', 'Batch', 'Clinic', 'Source'], pet.vaccines.map((v) => [v.name, fmt(v.date), fmt(v.due), v.batch, v.clinic, v.source === 'vet' ? 'Vet-confirmed' : 'Owner-reported'])) : h('p', {}, 'None recorded.'),
-      h('h2', {}, 'Current medications & preventives'), meds.length ? table(['Name', 'Dose (as prescribed)', 'Schedule / times', 'Course', 'Prescribed by'], meds.map((m) => [m.name, m.dose, [m.schedule, (m.times || []).join(', ')].filter(Boolean).join(' · '), `${fmt(m.startDate)} → ${m.endDate ? fmt(m.endDate) : 'ongoing'}`, m.prescribedBy])) : h('p', {}, 'None recorded.'),
-      h('h2', {}, 'Recent health history'), recs.length ? table(['Date', 'Type', 'Title', 'Details', 'Source'], recs.map((r) => [fmt(r.date), (REC_LABEL[r.type] || r.type).replace(/^\S+\s/, ''), r.title, r.details, r.source === 'vet' ? 'Vet-confirmed' : 'Owner-reported'])) : h('p', {}, 'None recorded.'),
+      !has('profile') ? null : h('p', {}, `Conditions: ${(pet.conditions || []).join(', ') || 'none recorded'}. Allergies: ${(pet.allergies || []).join(', ') || 'none recorded'}.`),
+      !has('vaccines') ? null : h('h2', {}, 'Vaccinations'), !has('vaccines') ? null : pet.vaccines.filter((v) => inRange(v.date) || inRange(v.due)).length ? table(['Vaccine', 'Given', 'Next due', 'Batch', 'Clinic', 'Source'], pet.vaccines.filter((v) => inRange(v.date) || inRange(v.due)).map((v) => [v.name, fmt(v.date), fmt(v.due), v.batch, v.clinic, v.source === 'vet' ? 'Vet-confirmed' : 'Owner-reported'])) : h('p', {}, 'None recorded.'),
+      !has('meds') ? null : h('h2', {}, 'Current medications & preventives'), !has('meds') ? null : meds.length ? table(['Name', 'Dose (as prescribed)', 'Schedule / times', 'Course', 'Prescribed by'], meds.map((m) => [m.name, m.dose, [m.schedule, (m.times || []).join(', ')].filter(Boolean).join(' · '), `${fmt(m.startDate)} → ${m.endDate ? fmt(m.endDate) : 'ongoing'}`, m.prescribedBy])) : h('p', {}, 'None recorded.'),
+      !has('history') ? null : h('h2', {}, `Health history${printOpts.days ? ` (last ${printOpts.days} days)` : ''}`), !has('history') ? null : recs.length ? table(['Date', 'Type', 'Title', 'Details', 'Source'], recs.map((r) => [fmt(r.date), (REC_LABEL[r.type] || r.type).replace(/^\S+\s/, ''), r.title, r.details, r.source === 'vet' ? 'Vet-confirmed' : 'Owner-reported'])) : h('p', {}, 'None recorded.'),
       h('p', { class: 'small' }, `Generated by PetOS on ${fmt(todayStr())}. Owner-maintained record; please verify against clinic records. Not a diagnosis.`));
   }
 

@@ -3,6 +3,7 @@
 // only uses dates/times the owner entered from the vet card or prescription.
 import { store } from './store.js';
 import { h, toast } from './ui.js';
+import { occursOn } from './health-tools.js';
 
 const DAY = 86400000;
 export const todayStr = (d = new Date()) => {
@@ -52,6 +53,11 @@ export function computeAlerts(state) {
           const n = daysUntil(m.endDate);
           if (n != null && n >= 0 && n <= 3) out.push({ ...base, id: `medend-${p.id}-${mid}-${m.endDate}`, level: 'info', kind: 'medication', title: `${m.name || 'Medication'} course ends ${n === 0 ? 'today' : `in ${n} day${n === 1 ? '' : 's'}`} — ask your vet before stopping or refilling`, when: m.endDate });
         }
+      });
+      (p.reminders || []).forEach((r) => {
+        if (!occursOn(r, today) || r.done?.[today]) return;
+        const tm = hmToMin(r.time);
+        out.push({ ...base, id: `rem-${p.id}-${r.id}-${today}`, level: tm != null && nowMin > tm + 60 ? 'overdue' : 'today', kind: 'reminder', title: `${r.title}${r.time ? ' at ' + r.time : ''}`, when: `${today} ${r.time || ''}`, reminder: r });
       });
       const weights = [
         ...(p.records || []).filter((r) => r?.type === 'weight').map((r) => r.date),
@@ -130,6 +136,10 @@ function checkNow() {
           if (tm == null || given.includes(t) || Math.abs(now - tm) > 1) continue;
           fire(`med|${p.id}|${m.id || i}|${t}|${today}`, `${p.name}: ${m.name} (${t})`, `Dose as prescribed: ${m.dose || 'see label'}. Mark it given in PetOS.`);
         }
+      });
+      (p.reminders || []).forEach((r) => {
+        const tm = hmToMin(r.time);
+        if (occursOn(r, today) && !r.done?.[today] && tm != null && Math.abs(now - tm) <= 1) fire(`rem|${p.id}|${r.id}|${today}`, `${p.name}: ${r.title}`, r.time ? `Reminder for ${r.time}` : 'Reminder');
       });
       (p.vaccines || []).forEach((v, i) => {
         if (v?.due === today) fire(`vac|${p.id}|${v.id || i}|${today}`, `${p.name}: ${v.name} due today`, 'Contact your vet clinic to book if you have not already.');

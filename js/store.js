@@ -150,8 +150,9 @@ export function ageOf(p) {
 // Compare the last `days` of a metric against the pet's own baseline.
 export function trend(p, key, days = 5) {
   if (!p.logs?.length) return { recent: 0, baseline: p.baseline?.[key] || 0, change: 0, days, noData: true };
-  const recent = p.logs.slice(-days);
-  const prior = p.logs.slice(0, -days);
+  const logs = p.logs.filter((l) => Number.isFinite(l[key])); // quick logs may record only some fields
+  const recent = logs.slice(-days);
+  const prior = logs.slice(0, -days);
   const avg = (a) => a.reduce((s, l) => s + l[key], 0) / (a.length || 1);
   const r = avg(recent), b = avg(prior);
   return { recent: r, baseline: b, change: b ? (r - b) / b : 0, days };
