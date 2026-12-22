@@ -1,4 +1,22 @@
+# Dependencies
 node_modules/
-.DS_Store
+
+# Environment / secrets (keep the committed templates)
+.env
+.env.*
+!.env.example
+
+# Local backend data (file storage fallback)
+backend/data/
+
+# Python / training artefacts
+__pycache__/
+*.pyc
+.venv/
+training/data/
+training/out/
+
+# Tooling / OS
 .vercel
+.DS_Store
 _fixture.html

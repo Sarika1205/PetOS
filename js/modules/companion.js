@@ -43,7 +43,7 @@ const METRICS = [
   ['appetitePct', 'Appetite', '%'], ['activityMin', 'Activity', ' min'], ['waterMl', 'Water', ' ml'],
   ['playMin', 'Play', ' min'], ['sleepHr', 'Sleep', ' h'],
 ];
-const r1 = (n) => (Math.abs(n) >= 10 ? Math.round(n) : Math.round(n * 10) / 10);
+const r1 = (n) => (!Number.isFinite(n) ? '—' : Math.abs(n) >= 10 ? Math.round(n) : Math.round(n * 10) / 10);
 const pct = (c) => `${c > 0 ? '+' : ''}${Math.round(c * 100)}%`;
 const logProv = (l) => (l?.source === 'device' ? 'device' : l?.source === 'vet' ? 'vet' : 'owner');
 
@@ -73,7 +73,8 @@ function statusSections(pet) {
   const last = pet.logs[pet.logs.length - 1];
   const observed = METRICS.map(([k, label, u]) => {
     const t = trend(pet, k);
-    return { text: `${label}: latest ${r1(last[k])}${u} (${last.date}); ${t.days}-day average ${r1(t.recent)}${u} vs ${r1(t.baseline)}${u} in the prior ${pet.logs.length - t.days} days (${pct(t.change)}). Recorded baseline: ${pet.baseline[k]}${u}.`, prov: logProv(last) };
+    const lastK = pet.logs.findLast((l) => Number.isFinite(l[k])) || last; // quick logs may skip some metrics
+    return { text: `${label}: latest ${r1(lastK[k])}${u} (${lastK.date}); ${t.days}-day average ${r1(t.recent)}${u} vs ${r1(t.baseline)}${u} in the prior ${pet.logs.length - t.days} days (${pct(t.change)}). Recorded baseline: ${pet.baseline[k]}${u}.`, prov: logProv(last) };
   });
   const flags = [];
   for (const [k, label] of METRICS) {

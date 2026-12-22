@@ -1,6 +1,7 @@
-// PetOS — Sign in / Create account. Cloud account via free backend; falls back to device-only or demo.
+// PetOS — Sign in / Create account. Cloud account via the optional backend; falls back to device-only or demo.
+// When no backend is configured (CLOUD_ENABLED is false) only demo and device-only modes are offered.
 import { h } from '../ui.js';
-import { register, login } from '../api.js';
+import { register, login, CLOUD_ENABLED, CLOUD_DISABLED_MESSAGE } from '../api.js';
 
 const LOCAL_ACCOUNTS = 'petos.localAccounts';
 const USERNAME_RE = /^[a-z0-9_.]{3,24}$/;
@@ -169,10 +170,25 @@ export default function render(root, { store }) {
     } }, h('div', { class: 'auth-two' }, fU.el, fN.el), fE.el, fP.el, h('div', { class: 'auth-two' }, fPw.el, fPw2.el), consentEl, btn, status);
   }
 
+  // ---------- device-only (used when no backend is configured) ----------
+  function deviceOnlyForm() {
+    const fN = field({ label: 'Your name', name: 'deviceName', autocomplete: 'nickname', placeholder: 'e.g. Priya', hint: 'Stored only in this browser.' });
+    const status = h('div', { class: 'auth-msg err', role: 'alert' });
+    return h('form', { class: 'auth-form', novalidate: true, onsubmit: async (e) => {
+      e.preventDefault();
+      const name = fN.input.value.trim();
+      fN.set(name ? '' : 'Enter a name to continue.');
+      if (!name) return;
+      const err = await goLocal({ username: name, displayName: name });
+      if (err) status.textContent = err;
+    } }, fN.el, h('button', { type: 'submit', class: 'btn btn-primary auth-submit' }, 'Use PetOS on this device'), status);
+  }
+
   // ---------- layout ----------
   const body = h('div', { class: 'auth-body' });
   const tabs = h('div', { class: 'tabs auth-tabs', role: 'tablist' });
   function paint() {
+    if (!CLOUD_ENABLED) { body.replaceChildren(deviceOnlyForm()); return; }
     sessionStorage.setItem('petos.authTab', tab);
     tabs.replaceChildren(...[['signin', 'Sign in'], ['register', 'Create account']].map(([id, label]) =>
       h('button', { type: 'button', role: 'tab', class: `tab ${tab === id ? 'active' : ''}`, 'aria-selected': String(tab === id), onclick: () => { tab = id; paint(); } }, label)));
@@ -197,8 +213,10 @@ export default function render(root, { store }) {
     h('section', { class: 'auth-main' },
       h('div', { class: 'auth-card card' },
         h('h2', {}, 'Welcome to PetOS'),
-        h('p', { class: 'muted small' }, 'Sign in or create a free account to save your pets across devices.'),
-        tabs, body,
+        CLOUD_ENABLED
+          ? h('p', { class: 'muted small' }, 'Sign in or create a free account to save your pets across devices.')
+          : h('div', { class: 'notice small', role: 'note' }, CLOUD_DISABLED_MESSAGE, ' Explore the demo, or keep your own pets in this browser only.'),
+        CLOUD_ENABLED ? tabs : null, body,
         h('div', { class: 'auth-or' }, h('span', {}, 'or')),
         h('button', { type: 'button', class: 'btn btn-ghost auth-demo', onclick: demo }, '👀 Explore the demo'),
         h('p', { class: 'small muted auth-note' }, 'The demo uses sample pets (Bruno & Mithra) and is stored only in this browser.')))));

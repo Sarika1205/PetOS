@@ -14,9 +14,9 @@ VetBrain is a small model that we fine-tune ourselves. It runs in the browser fo
 
 Training reduces hallucination but can never remove it completely. That is why layers 1 and 3 exist.
 
-## The list you sent: what we actually checked (2026-12-20)
+## Existing veterinary models and products we evaluated (2026-12-20)
 
-We can't merge models of different architectures, and we can't copy commercial products. For each item:
+Models with different architectures cannot be merged, and commercial products cannot be copied. Each candidate was checked for availability, licence and size:
 
 | Item | Exists? | Can VetBrain use it? |
 |---|---|---|

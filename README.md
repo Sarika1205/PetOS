@@ -1,93 +1,156 @@
-# 🐾 PetOS 2.0
+# PetOS
 
-**An evidence-grounded, multimodal, connected lifetime health and wellbeing ecosystem for animals. It is not a chatbot with pet features.**
+**A local-first pet health companion that keeps every answer tied to cited veterinary sources.**
 
-Open PetOS and ask *"How is my dog doing today?"* PetOS combines the pet's health history, activity, symptoms, behaviour and care records into a single summary. Each observation shows where it came from.
+PetOS keeps a pet's health records, vaccinations, medicines, daily logs and observations in one place, and compares each pet against its own recorded baseline. Its assistant answers questions only from a curated, cited knowledge base, flags emergencies first and declines to answer when the evidence is insufficient. It never generates drug doses or diagnoses.
 
-## Modules
+[![CI](https://github.com/Sarika1205/PetOS/actions/workflows/ci.yml/badge.svg)](https://github.com/Sarika1205/PetOS/actions/workflows/ci.yml)
 
-| Area | Module | What it does |
+**Live demo:** https://petos-amber.vercel.app. Choose **Explore the demo** to load two sample pets, or **Use PetOS on this device** to start with your own data. The public deployment has no backend, so cloud accounts and sync are turned off there. Everything else runs in the browser.
+
+> PetOS is not a veterinarian and does not diagnose. In an emergency, contact a veterinarian immediately.
+
+---
+
+## Features
+
+| Area | What it does | Code |
 |---|---|---|
-| Home | **Today** | Daily summary, today vs the pet's own baseline, what to watch, quick capture |
-| | **AI Companion** | Text + voice conversation (speech-to-text, spoken replies you can interrupt), English / Tamil / Hindi, emergency interruption, cited answers, abstention |
-| | **Pet Intelligence** | Personal AI companion profile, digital passport, pet memory (confirm / correct / remove) |
-| Understand | **Vision & Body Language** | Photo, video and live-camera analysis as a structured 7-step report; multi-signal body-language interpretation |
-| | **Sound Intelligence** | Records or uploads vocalisations, extracts acoustic features on the device, gives context-based interpretations (never "translations"), keeps a history per pet |
-| | **Long-term Insights** | Baseline deviation detection, supporting observations, unified timeline |
-| Care | **Wellbeing** | Physical, mental and lifestyle indicators, deliberately **without** a single happiness score |
-| | **Care Planner** | Daily, weekly and monthly AI-suggested routines; the owner confirms them |
-| | **Nutrition & Food** | Ingredient and toxic-food checks per species, poisoning escalation |
-| | **Behaviour Coach** | Reward-based training plans, progress tracking, referral to a professional |
-| Trust | **Vets & Escalation** | Booking, consultations, consent-gated health-summary sharing, vet-confirmed findings |
-| | **Evidence Library** | Curated source index with full metadata, a live retrieval demo, safeguards |
-| | **Privacy & Consent** | Consent toggles, retention, deletion, export, audit trail |
-| | **Devices** | Adapters for wearables, GPS, sensors, feeders, cameras and labs; consumer estimates are labelled separately from validated measurements |
+| **Home** | One-tap daily log (food, walk, potty, mood), walk tracker, today's to-do list, ask box | `js/modules/today.js` |
+| **Ask AI** | Text and voice chat (Web Speech API) in English, Tamil and Hindi. Emergency detection runs first, answers cite their sources, and the assistant abstains when no source applies | `js/modules/companion.js`, `js/engine.js` |
+| **Health records** | Vaccinations with due and overdue status, medicine checklist (doses copied from the prescription, never suggested), visit and lab history, printable vet summary | `js/modules/records.js`, `js/health-tools.js` |
+| **Report scanning** | On-device OCR of a vet report (Tesseract.js), which suggests record entries for the owner to confirm | `js/health-tools.js` |
+| **Alerts** | Alerts bell, browser reminders, `.ics` calendar export | `js/alerts.js` |
+| **Nearby** | Vets, pet shops, grooming, boarding and parks from OpenStreetMap (Overpass and Nominatim) on a Leaflet map. Google Places results are added when the backend has a key | `js/modules/places.js` |
+| **Insights** | Baseline-deviation detection (±15% for 3 or more consecutive days), a multi-metric trend chart, co-occurring signals and a unified timeline | `js/modules/insights.js`, `js/insights-core.js` |
+| **Wellbeing, planner, diet, food check, training coach** | Indicators built from the daily logs, owner-confirmed care routines, species-specific toxic-food checks and reward-based training plans | `js/modules/*.js` |
+| **Photo and sound check** | Heuristic analysis that runs on the device: image colour and brightness statistics, and Web Audio acoustic features. The UI labels it as a demo, not a validated model | `js/modules/vision.js`, `js/modules/sounds.js` |
+| **On-device language model (optional)** | Qwen2.5 Instruct runs in the browser via WebLLM and WebGPU. It can only rephrase evidence that was already retrieved, and code-level filters discard answers that contain doses or diagnoses | `js/slm.js` |
+| **Privacy** | Consent toggles, retention settings, data export and deletion, audit trail | `js/modules/privacy.js` |
+| **Accounts and sync (needs the backend)** | Username and password accounts (bcrypt and JWT), last-write-wins sync of the whole app state | `backend/server.js`, `js/sync.js` |
 
-## Safety architecture
+Every observation carries a provenance label: observed, owner-reported, device estimate, AI interpretation or vet-confirmed. AI interpretations stay unconfirmed until the owner accepts them.
 
-- **Evidence pipeline** ([js/engine.js](js/engine.js)): detect emergency → retrieve evidence → check species → compose an answer from the evidence only → cite → flag unknowns → **abstain** when evidence is insufficient.
-- **Knowledge index** ([js/kb.js](js/kb.js)): short paraphrased summaries that point to real published sources (WSAVA, AAHA/AAFP, Merck Veterinary Manual, ASPCA APCC, peer-reviewed studies). Each entry carries its review status and last-verified date. The demo summaries are marked *pending veterinary review*.
-- **No drug dosages** are generated anywhere.
-- **Provenance on everything**: observed, owner-reported, device estimate, AI interpretation or vet-confirmed.
-- **AI interpretations never become facts** until the owner confirms them.
-- **Camera and microphone** start only after an explicit tap and consent, and show a visible recording indicator.
-- We do not promise zero hallucinations. We build measurable safeguards to minimise unsupported answers.
+## Architecture
 
-## Run locally
+```
+Browser (static site, no build step)
+ ├── index.html + js/app.js       hash router, 5-tab shell, lazy-loaded page modules (js/modules/*)
+ ├── js/store.js                  app state in localStorage; photos in IndexedDB
+ ├── js/engine.js + js/kb.js      evidence pipeline: emergency check → retrieve → species check → compose → cite → abstain
+ ├── js/slm.js                    optional in-browser LLM (WebLLM), gated by the engine
+ └── js/api.js / js/sync.js       optional backend client; disabled when no backend URL is configured
 
-No build step:
+Optional backend (backend/, Node.js + Express 5)
+ ├── /api/auth/*, /api/me         accounts: bcrypt (cost 10), JWT (30-day)
+ ├── /api/data                    per-user JSON document (≤ 4 MB), last-write-wins
+ ├── /api/ask                     the same evidence engine, server-side (imports ../js/engine.js)
+ ├── /api/places                  Google Places proxy with a 6-hour cache (only if a key is set)
+ └── storage                      Postgres when DATABASE_URL is set, otherwise a local JSON file
 
-```bash
-npx serve .        # or: python -m http.server 8080
+training/ (offline, Python)        dataset building, LoRA fine-tuning and a safety evaluation gate for a future model
 ```
 
-Open http://localhost:8080. Voice features need Chrome or Edge and a secure context (localhost or https).
+The frontend works without the backend. Without one it runs in demo mode or device-only mode, and no requests go to any PetOS server.
 
-## Status
+## Tech stack
 
-- Accounts and data sync go through the free Render backend. Each account's data is also cached on the device.
-- **Media analysis is a transparent on-device heuristic demo.** The UI says so. Production would plug validated vision and audio models and an LLM in behind the `engine.js` interface, limited to the retrieved evidence.
+- **Frontend:** vanilla JavaScript (ES modules), HTML, CSS. No framework and no bundler.
+- **Browser APIs:** Web Speech, Web Audio, MediaDevices, Canvas, IndexedDB, Notifications, WebGPU.
+- **Libraries loaded from CDNs at runtime:** Leaflet, Tesseract.js, WebLLM.
+- **Backend:** Node.js 22, Express 5, bcryptjs, jsonwebtoken, pg (PostgreSQL).
+- **Training pipeline:** Python, Hugging Face Transformers and PEFT (LoRA).
+- **Tooling:** `node:test` for tests, GitHub Actions for CI, Vercel for hosting.
 
-> PetOS is an AI assistant, not a licensed veterinarian. In an emergency, contact a veterinarian immediately.
+## Getting started
 
-## What's new: accounts, pets, records, alerts, map, on-device AI (₹0)
+### Frontend only (demo or device-only mode)
 
-- **Login**: username, display name, email and contact number. Passwords are bcrypt-hashed and sessions use JWT. "This device only" and demo modes are also available.
-- **My Pets**: any number of pets (dog, cat, bird, rabbit, fish, other) with photo, breed, DOB, weight, microchip, diet, conditions, allergies and vet contact.
-- **Health Records & Alerts**:
-  - Vaccinations with due and overdue status.
-  - Medicines with a dose checklist. Doses are copied from the prescription; PetOS never suggests one.
-  - Health history: visits, labs, surgery, deworming, flea/tick, weight, attachments.
-  - Printable vet summary.
-  - Alerts bell, browser reminders and `.ics` calendar export.
-- **Pet Places Map**: vets, pet shops and food, grooming, boarding, shelters and dog parks from OpenStreetMap (free), plus Google Maps directions links and a keyless Google Maps search.
-- **Personal AI per pet (free, private)**: an open model (Qwen2.5, Apache-2.0) runs in the browser via WebLLM.
-  - It only receives the verified evidence and that pet's records.
-  - Code-level guards discard any answer containing doses, diagnoses or mind-reading.
-  - For emergencies or when evidence is missing, it is never called.
-- **Our own fine-tuning pipeline**: [training/](training/), which you run on free Colab or Kaggle GPUs. No model ships unless `eval_safety.py` passes 100% on the safety cases and a licensed vet reviews samples.
+Requires Python 3 or Node.js 20+. Any static file server works.
 
-## Deploy (₹0)
+```bash
+git clone https://github.com/Sarika1205/PetOS.git
+cd PetOS
+python -m http.server 8080        # or: npx serve -l 8080 .
+```
 
-| Part | Host | Free tier |
+Open http://localhost:8080. Voice and camera features need Chrome or Edge on a secure context (localhost or HTTPS).
+
+### With the backend (accounts and sync)
+
+```bash
+cd backend
+npm ci
+cp .env.example .env               # then edit the values
+node --env-file=.env server.js     # API on http://localhost:8787
+```
+
+When the frontend is served from `localhost`, it uses `http://localhost:8787` automatically. If `DATABASE_URL` is empty, data is stored in `backend/data/db.json`.
+
+## Configuration
+
+**Backend** (environment variables, see [`backend/.env.example`](backend/.env.example)):
+
+| Variable | Required | Purpose |
 |---|---|---|
-| Frontend | Vercel: https://petos-amber.vercel.app (auto-deploys from `main`) | Hobby |
-| Backend API | Render web service `petos-api` (`render.yaml`) | Free |
-| Database | Neon Postgres (`DATABASE_URL`) | Free |
-| Map data | OpenStreetMap (Overpass + Nominatim) | Free |
-| AI | Runs in the user's browser (WebGPU) | Free |
+| `JWT_SECRET` | Yes in production | Signs session tokens. If unset, a random secret is generated and sessions end on restart. |
+| `DATABASE_URL` | No | PostgreSQL connection string. If unset, a local JSON file is used. |
+| `ALLOWED_ORIGINS` | No | Comma-separated CORS origins (default `*`). |
+| `GOOGLE_MAPS_API_KEY` | No | Turns on Google Places results in **Nearby**. |
+| `PORT` | No | Listen port (default `8787`). |
+| `DATA_FILE` | No | Location of the JSON file store (used by tests). |
 
-### Step by step
+**Frontend backend URL**, checked in this order:
 
-1. **Database.** On neon.tech, sign up and create a project (region: Singapore). Copy the connection string (`postgresql://…?sslmode=require`).
-2. **Backend.** On dashboard.render.com:
-   - Choose **New → Blueprint** and connect GitHub repo `Sarika1205/PetOS`. Render reads `render.yaml`.
-   - When asked, paste the Neon string into `DATABASE_URL`. `JWT_SECRET` is generated automatically.
-   - Click **Apply** and wait for the deploy.
-   - Open `https://<service>.onrender.com/api/health`. It should show `"ok":true,"storage":"postgres"`.
-3. **Connect the frontend.** If the Render URL is not `https://petos-api.onrender.com`, change `DEFAULT_API` in `js/api.js` to your URL and push. Vercel redeploys automatically.
-4. **CORS.** If you use another frontend domain, add it to `ALLOWED_ORIGINS` in Render's environment settings.
+1. `localStorage['petos.api']`: a per-browser override for testing.
+2. `<meta name="petos-api" content="https://…">` in `index.html`: set this when you deploy a backend.
+3. `http://localhost:8787` when the page is served from localhost.
+4. Otherwise none: demo and device-only modes only.
 
-Free Render services sleep after 15 minutes idle. The first request then takes about 40 seconds, and the login screen shows "Waking the server…".
+## Tests
 
-> PetOS is an AI assistant, not a licensed veterinarian. In an emergency, contact a veterinarian immediately.
+```bash
+node --test "tests/*.test.mjs"     # frontend logic: evidence engine and insights maths
+cd backend && npm ci && npm test   # API integration: boots the server with a temp file store
+```
+
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push and pull request. It syntax-checks every frontend module, runs both test suites, and byte-compiles the Python training scripts.
+
+## Deployment
+
+- **Frontend:** Vercel serves the repository root as a static site and redeploys on every push to `main`. `.vercelignore` keeps the backend, training code and tests out of the deployment.
+- **Backend (optional):** [`render.yaml`](render.yaml) defines a Render web service (`petos-api`) that takes `JWT_SECRET`, `DATABASE_URL`, `GOOGLE_MAPS_API_KEY` and `ALLOWED_ORIGINS` from the host's environment. Any Node 20+ host works. After deploying, put the URL in the `petos-api` meta tag and add the frontend origin to `ALLOWED_ORIGINS`. Detailed steps and the API reference are in [`backend/README.md`](backend/README.md).
+
+## Project structure
+
+```
+.
+├── index.html             app shell
+├── css/                   global styles and one stylesheet per page module
+├── js/
+│   ├── app.js             router and navigation
+│   ├── store.js           state, demo seed data, persistence
+│   ├── engine.js, kb.js   evidence engine and curated knowledge base
+│   ├── insights-core.js   pure baseline/deviation maths (unit-tested)
+│   ├── api.js, sync.js    optional backend client and cloud sync
+│   ├── slm.js             optional in-browser LLM
+│   └── modules/           one file per page (today, companion, records, places, insights, ...)
+├── backend/               Express API, its README, .env.example and integration tests
+├── tests/                 frontend unit tests (node:test)
+├── training/              offline fine-tuning and safety-evaluation pipeline (Python)
+├── render.yaml            Render blueprint for the backend
+└── vercel.json            security headers for the static deployment
+```
+
+## Limitations
+
+- **No public backend.** The live demo runs without a server, so accounts, cross-device sync, server-side `/api/ask` and Google Places results are unavailable there. All data stays in the visitor's browser.
+- **Photo and sound analysis are heuristics,** not validated models. The UI says so.
+- **Knowledge-base summaries are paraphrases** of published sources (WSAVA, AAHA/AAFP, Merck Veterinary Manual, ASPCA APCC and others), marked *pending veterinary review*. They have not been clinically validated.
+- **No fine-tuned model ships.** The `training/` pipeline is gated on a 100% pass on the safety test set plus review by a licensed veterinarian. Neither has happened yet, so the app uses stock Qwen2.5 models.
+- **Sync is last-write-wins** on the whole app state. Concurrent edits on two devices can overwrite each other.
+- **Test coverage is limited** to the evidence engine, the insights maths and the backend API. There are no browser end-to-end tests.
+
+## License
+
+No license file is included, so all rights are reserved by the author. Open an issue if you would like to use the code.

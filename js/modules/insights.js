@@ -3,55 +3,13 @@
 import { store } from '../store.js';
 import { h, card, prov, pageHeader, toast, AI_NOTICE } from '../ui.js';
 import { retrieve, cite } from '../engine.js';
+import { METRICS, BAND, MIN_RUN, RECENT_DAYS, isNum, baselines, deviations, pctOfBaseline, recentAverage } from '../insights-core.js';
 
-export const METRICS = {
-  activityMin: { label: 'Activity', unit: 'min', color: '#E07A5F', noun: 'activity' },
-  appetitePct: { label: 'Appetite', unit: '% of meal', color: '#3D85C6', noun: 'appetite' },
-  waterMl: { label: 'Water intake', unit: 'ml', color: '#2A9D8F', noun: 'water intake' },
-  sleepHr: { label: 'Sleep', unit: 'h', color: '#7B61FF', noun: 'sleep' },
-  playMin: { label: 'Play', unit: 'min', color: '#F2A541', noun: 'play time' },
-  aloneHr: { label: 'Time alone', unit: 'h', color: '#8D6E63', noun: 'time alone' },
-  weightKg: { label: 'Weight', unit: 'kg', color: '#5C6B73', noun: 'weight' },
-};
-export const BAND = 0.15; // ±15% of the pet's own baseline
-const BASE_DAYS = 25; // days 1–25 form the baseline window
-const MIN_RUN = 3; // consecutive days needed before PetOS calls it a pattern
+export { METRICS, BAND, baselines, deviations };
 
 export const fmtDate = (d) => new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-const round = (v, k) => (k === 'sleepHr' || k === 'aloneHr' ? v.toFixed(1) : k === 'weightKg' ? v.toFixed(2) : Math.round(v));
+const round = (v, k) => (!isNum(v) ? '—' : k === 'sleepHr' || k === 'aloneHr' ? v.toFixed(1) : k === 'weightKg' ? v.toFixed(2) : Math.round(v));
 export const pron = (p) => (/^female/i.test(p.sex || '') ? ['she', 'her'] : /^male/i.test(p.sex || '') ? ['he', 'his'] : ['they', 'their']);
-
-// Baseline = mean of days 1–25 of the log (falls back to the stored baseline when too few logs).
-export function baselines(p) {
-  const logs = p.logs || [];
-  const base = logs.slice(0, Math.min(BASE_DAYS, Math.max(logs.length - 5, 0)));
-  const out = {};
-  for (const k of Object.keys(METRICS)) {
-    const vals = base.map((l) => l[k]).filter((v) => typeof v === 'number');
-    out[k] = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : p.baseline?.[k] ?? 0;
-  }
-  return out;
-}
-
-// Consecutive days (ending with the most recent log) outside the baseline band, per metric.
-export function deviations(p) {
-  const logs = p.logs || [];
-  const base = baselines(p);
-  const res = [];
-  for (const k of Object.keys(METRICS)) {
-    const b = base[k]; if (!b) continue;
-    const dir = (v) => (v < b * (1 - BAND) ? 'low' : v > b * (1 + BAND) ? 'high' : null);
-    const last = logs[logs.length - 1]; if (!last) continue;
-    const d0 = dir(last[k]); if (!d0) continue;
-    const run = [];
-    for (let i = logs.length - 1; i >= 0 && dir(logs[i][k]) === d0; i--) run.unshift(logs[i]);
-    if (run.length >= MIN_RUN) {
-      const avg = run.reduce((s, l) => s + l[k], 0) / run.length;
-      res.push({ key: k, dir: d0, days: run.length, run, baseline: b, avg, change: (avg - b) / b });
-    }
-  }
-  return res;
-}
 
 // Combined-signal logic: concurrent deviations are grouped into one higher-priority insight.
 export function buildInsights(p) {
@@ -89,6 +47,7 @@ function supportingTable(p, ins) {
       return h('tr', {}, h('td', {}, fmtDate(dt)),
         keys.map((k) => {
           const dv = ins.devs.find((d) => d.key === k);
+          if (!dv || !isNum(l?.[k])) return h('td', { class: 'muted' }, '—');
           const pct = Math.round(((l[k] - dv.baseline) / dv.baseline) * 100);
           const out = Math.abs(pct) > BAND * 100;
           return h('td', {}, h('strong', {}, round(l[k], k)), h('span', { class: 'muted small' }, ` vs ${round(dv.baseline, k)} `),
@@ -138,8 +97,9 @@ function chart(p, base, active) {
   const logs = p.logs || [];
   const W = 760, H = 300, L = 44, R = 12, T = 14, B = 30;
   const keys = [...active];
-  const pct = (l, k) => (base[k] ? (l[k] / base[k]) * 100 : 100);
-  const all = keys.flatMap((k) => logs.map((l) => pct(l, k)));
+  // % of baseline, or null when the day has no value for this metric (skipped, never NaN).
+  const pct = (l, k) => (base[k] ? pctOfBaseline(l[k], base[k]) : isNum(l[k]) ? 100 : null);
+  const all = keys.flatMap((k) => logs.map((l) => pct(l, k))).filter(isNum);
   const lo = Math.min(60, Math.floor(Math.min(...all, 80) / 10) * 10), hi = Math.max(140, Math.ceil(Math.max(...all, 120) / 10) * 10);
   const x = (i) => L + (i / Math.max(logs.length - 1, 1)) * (W - L - R);
   const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
@@ -159,8 +119,14 @@ function chart(p, base, active) {
   svg.append(s('rect', { x: recentX - 6, y: T, width: W - R - recentX + 6, height: H - T - B, class: 'recent' }));
   const rl = s('text', { x: W - R - 4, y: T + 12, class: 'axis', 'text-anchor': 'end' }); rl.textContent = 'recent window'; svg.append(rl);
   for (const k of keys) {
-    const d = logs.map((l, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(pct(l, k)).toFixed(1)}`).join('');
-    svg.append(s('path', { d, class: 'line', stroke: METRICS[k].color }));
+    // Gaps (days without this metric) break the line instead of drawing to NaN.
+    let d = '', pen = false;
+    logs.forEach((l, i) => {
+      const v = pct(l, k);
+      if (v == null) { pen = false; return; }
+      d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`; pen = true;
+    });
+    if (d) svg.append(s('path', { d, class: 'line', stroke: METRICS[k].color }));
   }
   const cursor = s('line', { y1: T, y2: H - B, class: 'cursor', visibility: 'hidden' });
   const dots = s('g'); svg.append(cursor, dots);
@@ -174,10 +140,11 @@ function chart(p, base, active) {
     const i = Math.max(0, Math.min(logs.length - 1, Math.round(((sx - L) / (W - L - R)) * (logs.length - 1))));
     const l = logs[i]; if (!l) return;
     cursor.setAttribute('x1', x(i)); cursor.setAttribute('x2', x(i)); cursor.setAttribute('visibility', 'visible');
-    dots.replaceChildren(...keys.map((k) => s('circle', { cx: x(i), cy: y(pct(l, k)), r: 4, fill: METRICS[k].color, class: 'dot' })));
+    dots.replaceChildren(...keys.filter((k) => pct(l, k) != null).map((k) => s('circle', { cx: x(i), cy: y(pct(l, k)), r: 4, fill: METRICS[k].color, class: 'dot' })));
     tip.replaceChildren(h('strong', {}, new Date(l.date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })),
       ...keys.map((k) => h('div', { class: 'tip-row' }, h('i', { style: { background: METRICS[k].color } }),
-        `${METRICS[k].label}: ${round(l[k], k)} ${METRICS[k].unit}`, h('span', { class: 'muted' }, ` (${Math.round(pct(l, k))}% of baseline)`))),
+        pct(l, k) == null ? `${METRICS[k].label}: not recorded` : `${METRICS[k].label}: ${round(l[k], k)} ${METRICS[k].unit}`,
+        pct(l, k) == null ? null : h('span', { class: 'muted' }, ` (${Math.round(pct(l, k))}% of baseline)`))),
       h('div', { class: 'muted small' }, l.source === 'device' ? 'Device estimate' : 'Owner-logged'));
     tip.hidden = false;
     const px = (x(i) / W) * r.width;
@@ -194,7 +161,7 @@ function chart(p, base, active) {
 function correlations(p, base) {
   const logs = p.logs || [];
   const keys = Object.keys(METRICS).filter((k) => k !== 'weightKg');
-  const state = (l, k) => (l[k] < base[k] * (1 - BAND) ? 'lower' : l[k] > base[k] * (1 + BAND) ? 'higher' : null);
+  const state = (l, k) => (!base[k] || !isNum(l[k]) ? null : l[k] < base[k] * (1 - BAND) ? 'lower' : l[k] > base[k] * (1 + BAND) ? 'higher' : null);
   const out = [];
   for (let a = 0; a < keys.length; a++) for (let b = a + 1; b < keys.length; b++) {
     const days = logs.filter((l) => state(l, keys[a]) && state(l, keys[b]));
@@ -243,10 +210,10 @@ export default function render(root, ctx) {
         chart(p, base, ui.active),
         h('p', { class: 'small muted' }, `Values shown as % of ${p.name}'s own baseline. Shaded band = baseline ±${BAND * 100}%. Dashed line = baseline. Hover for daily values.`),
         h('div', { class: 'ins-basegrid' }, Object.entries(METRICS).map(([k, m]) => {
-          const recent = (p.logs || []).slice(-5); const r = recent.reduce((s2, l) => s2 + l[k], 0) / (recent.length || 1);
-          const ch = base[k] ? (r - base[k]) / base[k] : 0;
+          const r = recentAverage(p.logs, k, RECENT_DAYS);
+          const ch = base[k] && isNum(r) ? (r - base[k]) / base[k] : 0;
           return h('div', { class: 'ins-base' }, h('span', { class: 'small muted' }, m.label),
-            h('strong', {}, `${round(r, k)} ${m.unit}`),
+            h('strong', {}, isNum(r) ? `${round(r, k)} ${m.unit}` : 'No data yet'),
             h('span', { class: `small ${Math.abs(ch) > BAND ? 'ins-out' : 'muted'}` }, `baseline ${round(base[k], k)} · ${ch > 0 ? '+' : ''}${Math.round(ch * 100)}%`));
         })))),
       h('div', { class: 'grid-2 ins-lower' },

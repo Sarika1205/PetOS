@@ -1,6 +1,6 @@
 // PetOS cloud sync — only for session.mode === 'cloud'. Last-write-wins on whole state. Never throws.
 import { store } from './store.js';
-import { getData, putData } from './api.js';
+import { getData, putData, CLOUD_ENABLED } from './api.js';
 
 let status = { state: 'idle', text: '', at: null };
 const listeners = new Set();
@@ -16,7 +16,7 @@ function setStatus(state, text) {
 }
 export const getSyncStatus = () => status;
 export function onSyncStatus(f) { listeners.add(f); return () => listeners.delete(f); }
-const isCloud = () => store.session?.mode === 'cloud' && !!store.session?.token;
+const isCloud = () => CLOUD_ENABLED && store.session?.mode === 'cloud' && !!store.session?.token;
 
 async function push() {
   if (!isCloud()) return false;
@@ -71,6 +71,7 @@ export function startSync() {
     if (started) return;
     started = true;
     const mode = store.session?.mode;
+    if (mode === 'cloud' && !CLOUD_ENABLED) { setStatus('local', 'Cloud sync unavailable — saved on this device'); return; }
     if (mode !== 'cloud') { setStatus('local', mode === 'demo' ? 'Demo — not synced' : mode === 'local' ? 'This device only' : ''); return; }
     syncNow();
     store.subscribe(() => {

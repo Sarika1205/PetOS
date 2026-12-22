@@ -46,7 +46,7 @@ Tables (`users`, `user_data`) are created automatically on boot.
 1. Push the repo to GitHub.
 2. Render → **New → Blueprint** → pick the repo; it reads `render.yaml` (service `petos-api`, free plan, Node 22).
 3. When asked, paste `DATABASE_URL` (from Neon). `JWT_SECRET` is generated automatically.
-4. After deploy, put the service URL into the frontend (`js/api.js` `DEFAULT_API`) and redeploy Vercel.
+4. After deploy, set the service URL in the frontend's `<meta name="petos-api" content="…">` tag in `index.html` and redeploy Vercel. Until then the frontend runs in demo / device-only mode.
 Note: free Render services sleep after ~15 min idle; the first request then takes about 30-60 s.
 
 ## Run locally
@@ -54,4 +54,11 @@ Note: free Render services sleep after ~15 min idle; the first request then take
 cd backend
 npm install
 JWT_SECRET=dev PORT=8787 node server.js
+```
+
+## Tests
+```
+cd backend
+npm ci
+npm test   # boots the server on a random port with a temp file store and exercises the HTTP API
 ```

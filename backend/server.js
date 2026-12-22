@@ -123,7 +123,7 @@ async function makeFileStore(file) {
 
 const store = process.env.DATABASE_URL
   ? await makePgStore(process.env.DATABASE_URL)
-  : await makeFileStore(path.join(__dirname, 'data', 'db.json'));
+  : await makeFileStore(process.env.DATA_FILE || path.join(__dirname, 'data', 'db.json'));
 if (store.kind === 'file') console.warn('[warn] DATABASE_URL not set — using backend/data/db.json. This is EPHEMERAL on Render free (lost on redeploy/restart). Set DATABASE_URL (e.g. Neon free Postgres).');
 
 // ---------------------------------------------------------------- validation

@@ -143,6 +143,7 @@ async function nominatim(cat, c, km, signal) {
 }
 
 async function google(cat, c, km, signal) {
+  if (!API_BASE) return null; // no backend configured → OpenStreetMap results only
   let r;
   try { r = await fetch(`${API_BASE}/api/places?cat=${cat}&lat=${c.lat.toFixed(4)}&lng=${c.lng.toFixed(4)}&km=${km}`, { signal: AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(45000)]) : signal }); }
   catch (e) { if (signal.aborted) throw e; return null; } // backend asleep/unreachable → just skip Google
